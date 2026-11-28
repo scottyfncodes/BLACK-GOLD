@@ -213,7 +213,7 @@ function holeWords(h: RiseHole): string {
   if (shows.length) parts.push(`shows of ${shows.join(", ")}`);
   if (h.sheenFt !== null && h.result === "dry") parts.push(`a rainbow of oil at ${ft(h.sheenFt)} ft`);
   if (h.why) parts.push(`ended ${h.why}`);
-  return `The ${h.name}, ${yards(h.km)} from the crest (${by}): ${parts.join("; ")}.`;
+  return `The ${h.name}, ${h.km < 0.1 ? "on the crest" : `${yards(h.km)} from the crest`} (${by}): ${parts.join("; ")}.`;
 }
 
 function caseOf(r: Omit<Rise, "holes" | "crest" | "edge" | "status" | "seen" | "read" | "open">, holes: RiseHole[], crest: Rise["crest"], edge: Rise["edge"], signs: SignEvidence[], timesWalked: number, geologist: ReadingEvidence | undefined, lookedFor: [number, number | null] | null): Pick<Rise, "seen" | "read" | "open"> {
@@ -231,15 +231,20 @@ function caseOf(r: Omit<Rise, "holes" | "crest" | "edge" | "status" | "seen" | "
   for (const h of tests) {
     if (h.test === "short" && lookedFor) read.push(`The ${h.name} stopped at ${ft(h.deepestFt)} ft${h.why ? `, ${h.why}` : ""}, above where the rock was looked for (${lookedFor[1] === null ? `deeper than ${ft(lookedFor[0])} ft` : `${ft(lookedFor[0])} to ${ft(lookedFor[1])} ft`}). It did not test the rock, or anything below it.`);
     if (h.test === "inRock") read.push(`The ${h.name} stopped ${ft(h.deepestFt - h.rockFt!)} ft into the rock${h.why ? `, ${h.why}` : ""}: the rock below ${ft(h.deepestFt)} ft is not tested there.`);
-    if (h.test === "past" && h.from !== "news") read.push(`The ${h.name} went to ${ft(h.deepestFt)} ft, ${yards(h.km)} from the crest, without meeting rock: it was off the rock, or the rock lies deeper there than was thought.`);
+    if (h.test === "past" && h.from !== "news") read.push(`The ${h.name} went to ${ft(h.deepestFt)} ft, ${h.km < 0.1 ? "on the crest" : `${yards(h.km)} from the crest`}, without meeting rock: it was off the rock, or the rock lies deeper there than was thought.`);
     if (h.test === "noRock" && h.from === "own") read.push(`The ${h.name} met no rock to ${ft(h.deepestFt)} ft${h.why ? `, and ended ${h.why}` : ""}: nothing yet says where the rock lies under ${r.name}, or whether it is there.`);
   }
   if (edge) read.push(`The rock ends somewhere between the ${edge.on.name}, which met it, and the ${edge.off.name}, which went deeper without it. If oil lies in sands against the salt on this rise, it would be beyond the rock's edge: between those two holes, and round the rise at about that distance from the crest. It may not be there at all.`);
-  const flankShow = tests.find((h) => h.rockFt === null && (h.shows.some((s) => s.kind === "oil" || s.kind === "gas") || (h.sheenFt !== null && h.result === "dry")));
-  if (flankShow) read.push(`Off the rock, the ${flankShow.name} brought up ${flankShow.shows.some((s) => s.kind === "oil") ? "a show of oil" : flankShow.shows.some((s) => s.kind === "gas") ? "a show of gas" : "a rainbow of oil on the water"}: something has moved through the sands there, or it was a stray film.`);
+  // Shows in dry holes: something has moved through the ground there, or it misleads. Read, not weighed away.
+  const showing = tests.filter((h) => h.result === "dry" && (h.shows.some((s) => s.kind === "oil" || s.kind === "gas") || h.sheenFt !== null));
+  for (const h of showing) {
+    const what = h.shows.some((s) => s.kind === "oil") ? "a show of oil" : h.shows.some((s) => s.kind === "gas") ? "a show of gas" : `a rainbow of oil on the bailer water at ${ft(h.sheenFt!)} ft`;
+    read.push(h.rockFt === null ? `Off the rock, the ${h.name} brought up ${what}: oil has moved through the sands there, or it was a stray film.` : `The ${h.name} brought up ${what}, though it found no oil: oil may lie not far off, in the rock or the sands beside it, or it was a stray film.`);
+  }
+  const flankShow = showing[0];
   // What speaks the other way: kept, not weighed away.
   if (crest?.rock === "open") {
-    const against = [...signs.filter((s) => s.sign === "gasSeep" || s.sign === "paraffinDirt").map((s) => SIGN_WORDS[s.sign]), ...(flankShow ? ["the show off the rock"] : []), ...holes.filter((h) => h.result === "oil" && h !== crest.hole).map((h) => `oil in the ${h.name}`)];
+    const against = [...signs.filter((s) => s.sign === "gasSeep" || s.sign === "paraffinDirt").map((s) => SIGN_WORDS[s.sign]), ...(flankShow ? [`what the ${flankShow.name} brought up`] : []), ...holes.filter((h) => h.result === "oil" && h !== crest.hole).map((h) => `oil in the ${h.name}`)];
     if (against.length) read.push(`Against that: ${against.join(", ")}. Signs and the crest hole do not agree; one of them misleads.`);
   }
   const oil = holes.filter((h) => h.result === "oil");

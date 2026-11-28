@@ -72,6 +72,12 @@ describe("the case for a rise", () => {
     expect(r.seen.join(" ")).toMatch(/its driller's account/);
   });
 
+  it("reads a show in a dry hole, wherever it came up, as pointing either way", () => {
+    const r = rise([account({ name: "Hill No. 1", rock: { topFt: 520, withinFt: 10 }, saltFt: 630, rockDry: true, sheenFt: 607 })]);
+    expect(r.seen.join(" ")).toMatch(/The Hill No. 1, on the crest \(our log\)/);
+    expect(r.read.join(" ")).toMatch(/The Hill No. 1 brought up a rainbow of oil on the bailer water at 607 ft, though it found no oil: oil may lie not far off, .* or it was a stray film\./);
+  });
+
   it("never says a rise is finished with, however much speaks against it", () => {
     const ev: Evidence[] = [account({ rock: { topFt: 800, withinFt: 10 }, saltFt: 950, rockDry: true, shows: [{ kind: "sulphur", ft: 820 }] })];
     for (let k = 0; k < 6; k++) ev.push(account({ x: 10 + Math.cos(k) * 0.9, y: 10 + Math.sin(k) * 0.9, rock: { topFt: 900, withinFt: 10 }, saltFt: 1100, rockDry: true, shows: [{ kind: "sulphur", ft: 920 }] }));
