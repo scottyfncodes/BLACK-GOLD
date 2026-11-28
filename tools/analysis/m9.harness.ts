@@ -315,7 +315,8 @@ function prospectsNow(w: WorldState, tried: Site[]): number {
   return n;
 }
 
-type Strategy = "passive" | "explorer" | "reader";
+/** "beds" (M9b): the reader, who also asks every settler for his log and has a geologist read the lie of the beds once a year. */
+type Strategy = "passive" | "explorer" | "reader" | "beds";
 
 // ───────────────────────────────────────────── the reader (M9a): decides from the case for each rise
 /**
@@ -327,7 +328,7 @@ type Strategy = "passive" | "explorer" | "reader";
  * nothing more unless something on the rise speaks against it (a seep, a show off the rock). It
  * reads nothing else. A fixed script: a player may read better or worse.
  */
-type ReaderKind = "crest" | "deeper" | "flank" | "edge" | "round" | "against";
+type ReaderKind = "crest" | "deeper" | "flank" | "edge" | "round" | "against" | "buried";
 type ReaderChoice = { site: Site; kind: ReaderKind; rise: Rise } | null;
 function readerChoice(w: WorldState, sites: Site[], tried: Site[], follow: Map<string, number>): ReaderChoice {
   const rises = risesOf(evidence(w), printedMap(w.seed));
@@ -347,7 +348,7 @@ function readerChoice(w: WorldState, sites: Site[], tried: Site[], follow: Map<s
     const base: Site = sign ?? { x: r.x, y: r.y, payHintFt: null, why: r.name, rise: { x: r.x, y: r.y } };
     const n = follow.get(r.id) ?? 0;
     const at = (x: number, y: number) => ({ ...base, x, y, rise: { x: r.x, y: r.y } });
-    if (r.status === "untested") { if (free(base)) out.push({ site: base, kind: "crest", rise: r, pri: score }); continue; }
+    if (r.status === "untested") { if (free(base)) out.push({ site: base, kind: r.from === "beds" ? "buried" : "crest", rise: r, pri: score }); continue; }
     // A hole that did not test what it was meant to: a deeper test beside it, once.
     const unfinished = r.holes.find((h) => h.from === "own" && (h.test === "short" || h.test === "inRock") && h.result === "dry");
     if (unfinished && n < 1) {
@@ -386,6 +387,19 @@ function readerChoice(w: WorldState, sites: Site[], tried: Site[], follow: Map<s
   return best ? { site: best.site, kind: best.kind, rise: best.rise } : null;
 }
 
+/**
+ * What lies under a possible buried rise (truth, measurement only): the nearest dome, how far its
+ * crest is from the spot (in its uplift radii), whether it is charged with oil in reach, and whether
+ * it shows any sign at the surface (a mound the eye could see).
+ */
+function buriedTruth(seed: string, x: number, y: number) {
+  const t = generateGeology(seed);
+  const d = t.domes.map((dm) => ({ dm, r: Math.hypot(dm.x - x, dm.y - y) })).sort((a, b) => a.r - b.r)[0];
+  if (!d) return { structure: false, radii: null, oilInReach: false, mound: false };
+  const on = d.r <= d.dm.upliftR;
+  return { structure: on, radii: +(d.r / d.dm.upliftR).toFixed(2), oilInReach: on ? structureHasOil(seed, d.dm.x, d.dm.y) === true : false, mound: d.dm.relief > 0.4, crestKm: +d.r.toFixed(2) };
+}
+
 /** The structure under a spot (truth, measurement only): is there oil in reach anywhere on it? */
 function structureHasOil(seed: string, x: number, y: number): boolean | null {
   const t = generateGeology(seed);
@@ -407,7 +421,7 @@ function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldw
   const skipTotals: Record<Skip, number> = { ownField: 0, ruledOut: 0, tooDeep: 0, rivalDry: 0, rivalField: 0, tried: 0 };
   const holes: { x: number; y: number; id: string; kind: string; costCents: number; t: number; rise?: string; status?: string; crest?: string | null; read?: string[] }[] = [];
   const follow = new Map<string, number>();
-  let rewalked = 0;
+  let rewalked = 0, bedsRead = 0;
   const decisions = { drill: 0, capital: 0, land: 0, noProspect: 0 };
   let fieldworkDays = 0, refreshed = 0, landRefusals = 0;
   const snaps: Record<string, ReturnType<typeof measure>> = {};
@@ -433,12 +447,22 @@ function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldw
       const sites = rankM7(w, readCountry(w));
       let choice: Choice;
       let reader: ReaderChoice = null;
-      if (strategy === "reader") {
+      if (strategy === "reader" || strategy === "beds") {
         reader = readerChoice(w, sites, tried, follow);
         choice = reader ? { site: reader.site, kind: "rise", skips: { ownField: 0, ruledOut: 0, tooDeep: 0, rivalDry: 0, rivalField: 0, tried: 0 } } : { site: null, skips: { ownField: 0, ruledOut: 0, tooDeep: 0, rivalDry: 0, rivalField: 0, tried: 0 } };
       } else choice = nextSite(w, sites, tried);
       for (const k of Object.keys(choice.skips) as Skip[]) skipTotals[k] += choice.skips[k];
-      if (!choice.site && strategy === "reader" && rewalked < Math.floor((w.time - t0) / YEAR) + 1) {
+      if (!choice.site && strategy === "beds" && bedsRead < Math.floor((w.time - t0) / YEAR) + 1) {
+        // The logs: every settler's well asked after, then a geologist to read how the beds lie.
+        bedsRead++;
+        let d = 0;
+        const asked = new Set(evidence(w).filter((e) => e.kind === "wellRecord").map((e) => e.wellId as string));
+        for (const well of printedMap(w.seed).wells) if (!asked.has(well.id) && pos(w).cashCents > RESERVE_CENTS) d += errand(w, "fieldwork.inquire", { wellId: well.id });
+        if (pos(w).cashCents > 1_000 + RESERVE_CENTS) d += errand(w, "fieldwork.beds", {});
+        fieldworkDays += d;
+        if (d > 0) { span(log, "fieldwork", before, w.time, capitalNow(), 0); continue; }
+      }
+      if (!choice.site && (strategy === "reader" || strategy === "beds") && rewalked < Math.floor((w.time - t0) / YEAR) + 1) {
         // The reader walks the ground again once a year: a walk is one look, and low rises are missed.
         rewalked++;
         let d = 0;
@@ -497,8 +521,11 @@ function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldw
     snaps[label] = measure(w, t0, holes);
   }
   // Every rise the notes judged by its crest, and whether its structure holds oil in reach (truth, measurement only).
+  // The possible buried rises the geologist's reading of the logs raised, against the ground (truth, measurement only).
+  const buried = risesOf(evidence(w), printedMap(w.seed)).filter((r) => r.from === "beds").map((r) => ({ name: r.name, logs: r.beds?.highs.length ?? 0, told: r.beds?.highs.some((h) => h.from === "told") ?? false, ...buriedTruth(w.seed, r.x, r.y), holes: r.holes.filter((h) => h.from === "own").length, oil: r.holes.some((h) => h.result === "oil") }));
+  const bedsReadings = evidence(w).filter((e) => e.kind === "beds").length;
   const judged = risesOf(evidence(w), printedMap(w.seed)).filter((r) => r.crest && !r.holes.some((h) => h.result === "oil")).map((r) => ({ name: r.name, crest: r.crest!.rock, edge: !!r.edge, oil: structureHasOil(w.seed, r.x, r.y), read: r.read, open: r.open }));
-  return { strategy, judged, stalledHoles: stalls.holes - stalls0, fieldworkDays, decisions, landRefusals, skips: skipTotals, holes: holes.map((h) => ({ ...h, ...holeTruth(w, h) })), spans: summarise(log), ...snaps };
+  return { strategy, buried, bedsReadings, judged, stalledHoles: stalls.holes - stalls0, fieldworkDays, decisions, landRefusals, skips: skipTotals, holes: holes.map((h) => ({ ...h, ...holeTruth(w, h) })), spans: summarise(log), ...snaps };
 }
 
 /** Collapse the timeline: days in each state, and idle days with money and a prospect in hand. */
@@ -653,7 +680,7 @@ function cohortA(seed: string) {
   if (rej(cmd(w, "rig.spud", site))) return { cohort: "A", seed, strike: false, why: "no spud" };
   if (drillOutM8(w, 2500) !== "oil") return { cohort: "A", seed, strike: false, why: "first well failed" };
   const first: Site = { x: site.x, y: site.y, payHintFt: null, why: "discovery" };
-  return { cohort: "A", seed, strike: true, strikeDay: Math.round(w.time / DAY), cashAtStrike: ops(w).cash, rows: (["passive", "explorer", "reader"] as Strategy[]).map((st) => play(w, st, [first], false)) };
+  return { cohort: "A", seed, strike: true, strikeDay: Math.round(w.time / DAY), cashAtStrike: ops(w).cash, rows: (["passive", "explorer", "reader", "beds"] as Strategy[]).map((st) => play(w, st, [first], false)) };
 }
 
 /** M7's disciplined campaign to its first production (36 months at most), unchanged. */
@@ -675,7 +702,7 @@ function cohortB(seed: string) {
     drillOut(w);
   }
   if (!ops(w).production.producers.length) return { cohort: "B", seed, strike: false, why: ops(w).outcome.endedAt !== null ? "bankrupt" : "no production in 36 months" };
-  return { cohort: "B", seed, strike: true, strikeDay: Math.round((w.time - CAMPAIGN_START) / DAY), cashAtStrike: ops(w).cash, holesBefore: wells, rows: (["passive", "explorer", "reader"] as Strategy[]).map((st) => play(w, st, tried, true)) };
+  return { cohort: "B", seed, strike: true, strikeDay: Math.round((w.time - CAMPAIGN_START) / DAY), cashAtStrike: ops(w).cash, holesBefore: wells, rows: (["passive", "explorer", "reader", "beds"] as Strategy[]).map((st) => play(w, st, tried, true)) };
 }
 
 /** m7.harness.ts's nextSiteM7, unchanged (cohort B before its discovery). */

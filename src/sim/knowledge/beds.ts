@@ -8,8 +8,12 @@
  */
 import type { AccountEvidence, BedLog, Evidence, ReportedInterval, WellRecordEvidence } from "./types";
 
-/** He calls a log high when the sand stands this far (ft) above his lie. */
-export const HIGH_FT = 60;
+/**
+ * He calls a log high when the sand stands this far (ft) above his lie. Chosen from the settlers' logs of
+ * 120 worlds (tools/analysis/m9b-probe.harness.ts): at 50 ft about one high in twenty stands on no
+ * structure at all; at 30 ft one in ten; at 80 ft, it misses most of what a buried rise lifts.
+ */
+export const HIGH_FT = 50;
 /** He will not judge the lie from fewer logs than this. */
 export const MIN_LOGS = 5;
 const KM_PER_MILE = 1.609;
@@ -63,21 +67,21 @@ function lieWords(b: number, c: number): string {
  * The geologist's reading: the lie he fits (setting aside, as he goes, the logs that stand far
  * above it, so a few highs do not tilt it), and the highs. Null when there are too few logs.
  */
-export function readBeds(evidence: readonly Evidence[]): { logs: number; lie: string | null; highs: (BedLog & { lieFt: number })[] } {
+export function readBeds(evidence: readonly Evidence[], highFt = HIGH_FT): { logs: number; lie: string | null; highs: (BedLog & { lieFt: number })[] } {
   const logs = bedLogs(evidence);
   if (logs.length < MIN_LOGS) return { logs: logs.length, lie: null, highs: [] };
   let use = [...logs];
   let plane = fit(use);
   for (let pass = 0; pass < 3 && plane; pass++) {
     const p = plane;
-    const keep = logs.filter((l) => l.sandFt - (p[0] + p[1] * l.x + p[2] * l.y) > -HIGH_FT);
+    const keep = logs.filter((l) => l.sandFt - (p[0] + p[1] * l.x + p[2] * l.y) > -highFt);
     if (keep.length < MIN_LOGS || keep.length === use.length) break;
     use = keep;
     plane = fit(use) ?? plane;
   }
   if (!plane) return { logs: logs.length, lie: null, highs: [] };
   const [a, b, c] = plane;
-  const highs = logs.map((l) => ({ ...l, lieFt: Math.round(a + b * l.x + c * l.y) })).filter((l) => l.sandFt <= l.lieFt - HIGH_FT).sort((p, q) => (p.sandFt - p.lieFt) - (q.sandFt - q.lieFt));
+  const highs = logs.map((l) => ({ ...l, lieFt: Math.round(a + b * l.x + c * l.y) })).filter((l) => l.sandFt <= l.lieFt - highFt).sort((p, q) => (p.sandFt - p.lieFt) - (q.sandFt - q.lieFt));
   return { logs: logs.length, lie: `The sand ${lieWords(b, c)}`, highs };
 }
 
@@ -86,6 +90,6 @@ export function bedsText(r: ReturnType<typeof readBeds>): string {
   if (!r.lie) return `He could read the sand under the gravel in only ${r.logs} log${r.logs === 1 ? "" : "s"}: too few to judge how it lies across the country. More logs, and he will try again.`;
   const head = `From ${r.logs} logs: ${r.lie.charAt(0).toLowerCase() + r.lie.slice(1)}.`;
   if (!r.highs.length) return `${head} No log stands well above that lie. That is no proof there is nothing buried: the logs are few, and far apart.`;
-  const list = r.highs.map((h) => `in ${h.name} the sand came at ${ft(h.sandFt)} ft, where the lie puts it near ${ft(h.lieFt)}`).join("; ");
+  const list = r.highs.map((h) => `in ${h.name} the sand came at ${ft(h.sandFt)} ft, where the lie puts it near ${ft(h.lieFt)} ft`).join("; ");
   return `${head} It stands high ${r.highs.length === 1 ? "in one log" : `in ${r.highs.length} logs`}: ${list}. Something may have lifted the beds there, as a buried rise does over its whole breadth; or the log is out, or the sand was laid down higher there. Only a hole will say.`;
 }
