@@ -88,4 +88,7 @@ describe("the field's golden run (M8)", () => {
 // M9b re-pinned it from "0ed7bbd0795103", on purpose: new worlds are made with geology version 3
 // (the Willis sand lies higher or lower from place to place), so the field's holes meet the beds
 // at other depths. That a version 2 world plays as before is pinned in determinism.test.ts.
-const GOLDEN_FIELD_HASH = "0f1beb4df4fb21";
+// Re-pinned for the first-hour stabilization: the driller's counsel words (in his notes, the lapse notice
+// and the stuck-tools message), the `unheeded` count
+// and a "no word from you" notice in the event log; play identical, by strip-probe.
+const GOLDEN_FIELD_HASH = "14b0783db32bdd";

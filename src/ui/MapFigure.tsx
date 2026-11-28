@@ -17,6 +17,11 @@ interface Props {
   tool: Tool;
   setTool: (t: Tool) => void;
   onOpenRig: () => void;
+  /**
+   * On a phone the notes sit below the map: a line on the map itself says what to do next, or
+   * names what is selected and leads down to its notes.
+   */
+  cue?: { text: string; action?: { label: string; onClick: () => void } } | null;
 }
 
 const REGION = regionSizeKm(JEFFERSON_1890);
@@ -28,7 +33,7 @@ const MAX_SCALE = 140;
 
 interface Cache { canvas: HTMLCanvasElement; view: MapView; dpr: number; print: unknown }
 
-export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, onOpenRig }: Props) {
+export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, onOpenRig, cue }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState<Pt | null>(null);
@@ -226,11 +231,20 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
   const zoomButton = (f: number) => () => {
     const v = view.current;
     if (!v) return;
-    const c = [v.w / 2, v.h / 2];
+    // Zoom about the selected survey when it is in view, so it stays under the finger; else about the middle.
+    let c = [v.w / 2, v.h / 2];
+    const sel = latest.current.selection;
+    const sv = sel?.kind === "survey" ? SURVEYS.find((x) => x.id === sel.id) : undefined;
+    if (sv) {
+      const mx = sv.poly.reduce((a, p) => a + p[0], 0) / sv.poly.length, my = sv.poly.reduce((a, p) => a + p[1], 0) / sv.poly.length;
+      const px = (mx - v.cx) * v.scale + v.w / 2, py = (my - v.cy) * v.scale + v.h / 2;
+      if (px > 0 && px < v.w && py > 0 && py < v.h) c = [px, py];
+    }
     const [kx, ky] = toKm(v)(c[0]!, c[1]!);
     v.scale *= f;
     clampView();
-    v.cx = kx; v.cy = ky;
+    // Keep the km under the zoom point where it was on the screen.
+    v.cx = kx - (c[0]! - v.w / 2) / v.scale; v.cy = ky - (c[1]! - v.h / 2) / v.scale;
     clampView();
     dirty.current = true;
     scheduleSettle();
@@ -255,6 +269,12 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
           aria-label={`Map of ${JEFFERSON_1890.name}, 1890: the published survey with the company's notes in red. ${snap.knowledge.evidence.length} notes recorded.`}
         />
         {hint && <p class="map-hint" role="status">{hint}</p>}
+        {!hint && cue && (
+          <p class="map-cue" data-testid="map-cue">
+            <span>{cue.text}</span>
+            {cue.action && <button type="button" class="map-cue-act" onClick={cue.action.onClick}>{cue.action.label}</button>}
+          </p>
+        )}
       </div>
       <figcaption><b>FIG. 1.</b> The prairie south of Beaumont. Print is the county survey; red is the company's own hand.</figcaption>
     </figure>

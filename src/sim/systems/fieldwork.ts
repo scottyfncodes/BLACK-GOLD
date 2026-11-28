@@ -268,10 +268,10 @@ function consult(ctx: Ctx, surveyId: string, who: "geologist" | "gossip"): strin
   } else {
     const seep = signs.some((s) => s.kind === "gasSeep" || s.kind === "sourSpring");
     stance = r < (seep ? 0.55 : 0.3) ? "favourable" : r < 0.75 ? "doubtful" : "unfavourable";
-    const lines = seep
-      ? ["They say the cattle on that place won't drink from the spring.", "A boy says he lit the bubbles in a pond out there and they burned blue."]
-      : ["Old men in the saloon swear there's oil under every hill.", "Nobody in Beaumont has a good word for that land."];
-    text = lines[Math.floor(ctx.random("field:gossip") * lines.length)]!;
+    // What the town says matches the stance it is filed under: the words are the opinion.
+    const lines = GOSSIP[seep ? "seep" : "plain"];
+    const pick = lines[stance];
+    text = pick[Math.floor(ctx.random("field:gossip") * pick.length)]!;
   }
   record(ctx, { kind: "opinion", provenance: "opinion", surveyId, from: who, stance, text });
   if (who === "geologist") {
@@ -281,6 +281,20 @@ function consult(ctx: Ctx, surveyId: string, who: "geologist" | "gossip"): strin
   }
   return who === "geologist" ? "The geologist from Austin has given his opinion." : "You heard what Beaumont is saying.";
 }
+
+/** What Beaumont says of a survey, by whether a seep or sour spring is known there and by the town's stance. */
+export const GOSSIP: Record<"seep" | "plain", Record<"favourable" | "doubtful" | "unfavourable", readonly string[]>> = {
+  seep: {
+    favourable: ["A boy says he lit the bubbles in a pond out there and they burned blue.", "They say the cattle on that place won't drink from the spring, and some take it for a sign of oil."],
+    doubtful: ["They say the spring out there is foul, but nobody in Beaumont makes much of it.", "There's talk of bubbles in a pond out there; most put it down to the marsh."],
+    unfavourable: ["They know the foul spring out there, and laugh at anyone who calls it oil."],
+  },
+  plain: {
+    favourable: ["Old men in the saloon swear there's oil under every hill.", "A cattleman says the old Spanish found tar on that land, and he believes it."],
+    doubtful: ["Beaumont shrugs: grazing land, and nobody has heard of oil there.", "Some say the hill country hides something; most say it hides nothing."],
+    unfavourable: ["Nobody in Beaumont has a good word for that land.", "They'll tell you plainly: there's no oil in Texas worth the boring."],
+  },
+};
 
 /** The party sets out; the books pay for it (the company's operations may call it back if they cannot). */
 function startTask(ctx: Ctx, task: FieldTask, acres = 0): void {

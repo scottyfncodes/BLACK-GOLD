@@ -490,6 +490,7 @@ function decline(ctx: Ctx, r: Recommendation): void {
   const w = st.well;
   st.crew.pending = null;
   if (w) st.crew.declined[r.kind] = circumstances(st, w, ctx.now);
+  if (w && w.id === r.wellId) (w.unheeded ??= {})[r.kind] = (w.unheeded[r.kind] ?? 0) + 1;
   if (r.kind === "setdrive" && w?.drive) w.drive.pounding = true;
   note(ctx, r.wellId, "advice", r.kind === "case" ? "No pipe, then. I'll drill on." : r.kind === "drive" ? "No drive pipe, then. I'll drill on." : r.kind === "setdrive" ? "Drive on, then. I'll keep the maul going." : r.kind === "fish" ? "No fishing job, then." : r.kind === "stalled" ? "We'll keep bailing, then." : "We'll keep at it, then.");
 }
@@ -534,12 +535,28 @@ function reserveCents(st: OperationsState): number {
  * The driller with the tools looks at the hole and, when he sees cause, recommends: asking
  * first, or acting within the month's budget if trusted to. He does not repeat himself.
  */
+/** What the driller would say of the hole now, in a sentence (words only: it changes nothing). */
+function standingCounsel(ctx: Ctx, w: Well): string {
+  const st = S(ctx);
+  const a = abilityOf(ctx.seed, st.crew.driller.id);
+  const bucket = Math.floor(w.depthFt / 25);
+  const advice = assess(observe(st, w, ctx.now), a, st.crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
+  if (!advice) return "";
+  return advice.kind === "abandon" ? ` ${st.crew.driller.name}'s counsel stands: plug it.` : advice.kind === "fish" ? ` ${st.crew.driller.name}'s counsel: a fishing job, about ${usd(advice.costCents)}.` : "";
+}
+
 function consult(ctx: Ctx, w: Well): void {
   const st = S(ctx);
   const crew = st.crew;
   const status = w.status as Well["status"];
   // Advice left unanswered while an hour of play ran on is taken as "drill on"; so is advice the hole has outrun.
-  if (crew.pending && (crew.pending.wellId !== w.id || ctx.now > crew.pending.t + ADVICE_LAPSE_MINUTES || status === "gusher" || status === "dry" || !w.auto)) decline(ctx, crew.pending);
+  if (crew.pending && (crew.pending.wellId !== w.id || ctx.now > crew.pending.t + ADVICE_LAPSE_MINUTES || status === "gusher" || status === "dry" || !w.auto)) {
+    const lapsed = crew.pending.wellId === w.id && ctx.now > crew.pending.t + ADVICE_LAPSE_MINUTES && status !== "gusher" && status !== "dry" && w.auto;
+    const kind = crew.pending.kind;
+    decline(ctx, crew.pending);
+    // Advice left unanswered is taken as an answer: he says what he took it to mean, so silence is never lost.
+    if (lapsed) notice(ctx, `${crew.driller.name}: no word from you, so ${status === "stuck" ? `${kind === "fish" ? "no fishing job" : "the hole is not plugged"}: the tools stay fast at ${Math.round(w.depthFt)} ft, and the crew waits on your order` : kind === "case" || kind === "drive" ? "no pipe: I'll drill on with the hole open" : "I'll keep at it"}.`);
+  }
   if (crew.pending) return;
   if (!w.auto || w.busy || (status !== "drilling" && status !== "stuck")) return;
   const a = abilityOf(ctx.seed, crew.driller.id);
@@ -934,8 +951,10 @@ function guard(ctx: Ctx, w: Well, before: number): void {
   w.idleTicks = idle ? w.idleTicks + 1 : 0;
   if (idle && w.idleTicks % IDLE_WARN_TICKS === 0) {
     const hours = Math.round((w.idleTicks * TICK_MINUTES) / 60);
+    // While the tools stay fast, the driller's counsel stands in the message: it is never lost to silence.
+    const counsel = status === "stuck" ? standingCounsel(ctx, w) : "";
     report(ctx, "idle", status === "stuck"
-      ? `The tools are still stuck in the ${w.name} and the crew is waiting (${hours} h). Rig time runs on at ${usd(dayRateCents(st.crew))} a day: fish for them or abandon the hole.`
+      ? `The tools are still stuck in the ${w.name} and the crew is waiting (${hours} h). Rig time runs on at ${usd(dayRateCents(st.crew))} a day: fish for them or abandon the hole.${counsel}`
       : `Nobody is working the line on the ${w.name} (${hours} h). Rig time runs on at ${usd(dayRateCents(st.crew))} a day: take the controls, or let the driller work.`, true);
   }
   const days = available(st) / dayRateCents(st.crew);

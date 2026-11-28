@@ -1,4 +1,5 @@
 import type { Snapshot } from "../app/runtime";
+import type { Selection } from "../render/plate/map";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
 import { readSpot, riseNear, risesOf, type AccountEvidence, type Rise } from "../sim";
 
@@ -57,12 +58,20 @@ export function riseFor(snap: Snapshot, surveyId: string): Rise | null {
  * known. Built from the company's evidence only; it weighs nothing for the owner and never says a
  * rise is finished with.
  */
-export function RiseCase({ snap, surveyId }: { snap: Snapshot; surveyId: string }) {
+export function RiseCase({ snap, surveyId, onSelect }: { snap: Snapshot; surveyId: string; onSelect?: (s: Selection) => void }) {
   const r = riseFor(snap, surveyId);
   if (!r) return null;
+  // The rise's crest is on another survey: say so, so fieldwork and a lease go where the rise is.
+  const crestOn = r.surveyId && r.surveyId !== surveyId ? SURVEYS.find((x) => x.id === r.surveyId) : undefined;
   return (
-    <details class="account rise-case" data-testid="rise-case" open={r.status !== "untested" || r.read.length > 0}>
+    <details class="account rise-case" data-testid="rise-case" open={r.status !== "untested" || r.read.length > 0 || !!crestOn}>
       <summary>The case for {r.name}: {STATUS[r.status]}</summary>
+      {crestOn && (
+        <p class="crest-elsewhere" data-testid="crest-elsewhere">
+          The crest of {r.name} is on the {crestOn.name} survey, not this one.{" "}
+          {onSelect && <button type="button" class="link" onClick={() => onSelect({ kind: "survey", id: crestOn.id })}>Go to the {crestOn.name} survey</button>}
+        </p>
+      )}
       <h4>Seen</h4>
       <ul>{r.seen.map((p, i) => <li key={i}>{p}</li>)}</ul>
       {r.read.length > 0 && (
