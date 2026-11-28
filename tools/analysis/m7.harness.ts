@@ -39,8 +39,19 @@ if (M7 && process.env.FIELD_SCALE !== undefined) {
   for (const k of Object.keys(costs)) costs[k] = Math.round(costs[k]! * Number(process.env.FIELD_SCALE));
 }
 const FT = 3.2808;
-const cmd = (w: WorldState, type: string, payload: unknown = null) =>
-  gameEngine.advance(w, w.time, { commands: [{ t: w.time, actor: "player", type, payload: payload as never }] });
+// M10.0 first-hour modelling (analysis switches; unset, the campaigns are exactly M7's):
+//  START_CASH: the company's purse at the start ($); SYNDICATE: the backers' share of net oil
+//  income (0–1), with SYN_DEADLINE days to start a well before they call in what is left.
+const START_CASH = process.env.START_CASH ? Number(process.env.START_CASH) : null;
+const SYNDICATE = process.env.SYNDICATE ? Number(process.env.SYNDICATE) : null;
+const SYN_DEADLINE = Number(process.env.SYN_DEADLINE ?? 180);
+/** Every command the scripted player gives: a measure of how many decisions the first years ask for. */
+const tally = { commands: 0, byType: {} as Record<string, number> };
+const cmd = (w: WorldState, type: string, payload: unknown = null) => {
+  tally.commands++; tally.byType[type] = (tally.byType[type] ?? 0) + 1;
+  return gameEngine.advance(w, w.time, { commands: [{ t: w.time, actor: "player", type, payload: payload as never }] });
+};
+const cashOf = (w: WorldState) => (w.systems.operations as unknown as { ledger: { balances: Record<string, number> } }).ledger.balances;
 const rej = (r: ReturnType<typeof cmd>) => r.events.find((e) => e.type === "command.rejected");
 type Str = { size: number; method?: string; damage?: string | null; hung?: boolean };
 type W = { id: string; name: string; x: number; y: number; surveyId: string; spudAt: number; status: string; depthFt: number; casedFt: number; outcome?: string; strings: Str[]; collapse?: unknown; fishCount: number; busy?: unknown };
@@ -329,6 +340,9 @@ function diagnose(seed: string, w: W): string {
 // ───────────────────────────────────────────── the campaign
 function campaign(seed: string, prof: Profile) {
   const w = gameEngine.createWorld(seed, CAMPAIGN_START);
+  tally.commands = 0; tally.byType = {};
+  if (START_CASH !== null) cashOf(w).cash = START_CASH * 100;
+  let paidBackers = 0, called = false, cashAt6mo: number | null = null, firstSpudDay: number | null = null, waitDays = 0;
   const end = CAMPAIGN_START + MONTHS * 30 * MINUTES_PER_DAY;
   const hill = printedMap(seed).hills[0]!;
   const rec: Rec = { quitAdvice: [], capFailed: 0, withdrew: false };
@@ -352,7 +366,19 @@ function campaign(seed: string, prof: Profile) {
   let wells = 0, k = 0;
   const tried: Site[] = [];
   while (w.time < end && ops(w).outcome.endedAt === null && wells < 12) {
-    if (ops(w).production.producers.length) { gameEngine.advance(w, Math.min(end, w.time + 30 * MINUTES_PER_DAY)); continue; }
+    if (ops(w).production.producers.length) {
+      const before = cashOf(w).cash!;
+      gameEngine.advance(w, Math.min(end, w.time + 30 * MINUTES_PER_DAY));
+      waitDays += 30;
+      // The syndicate's share of what the oil brought in this month.
+      const gain = cashOf(w).cash! - before;
+      if (SYNDICATE !== null && gain > 0) { const share = Math.round(gain * SYNDICATE); cashOf(w).cash! -= share; paidBackers += share; }
+      const since = (w.time - ops(w).production.producers[0]!.since) / MINUTES_PER_DAY;
+      if (cashAt6mo === null && since >= 180) cashAt6mo = ops(w).cash;
+      continue;
+    }
+    // The backers' deadline: a well started within it, or they call in what is left.
+    if (SYNDICATE !== null && firstSpudDay === null && (w.time - CAMPAIGN_START) / MINUTES_PER_DAY > SYN_DEADLINE) { called = true; cashOf(w).cash = 0; break; }
     let at: Site;
     if (prof === "blind") at = sites[k++ % sites.length]!;
     else if (M7 && prof === "disciplined") {
@@ -370,10 +396,13 @@ function campaign(seed: string, prof: Profile) {
       } else at = sites[Math.min(k++, sites.length - 1)]!;
     }
     if (!spudAt(w, at, end, prof)) break;
+    firstSpudDay ??= Math.round((w.time - CAMPAIGN_START) / MINUTES_PER_DAY);
     tried.push(at);
     wells++;
     drillOut(w, prof, at, rec);
   }
+  // Idle to the end: the company stopped (withdrew, or could do no more) with time left.
+  const idleToEnd = w.time < end && ops(w).outcome.endedAt === null && !ops(w).production.producers.length ? Math.round((end - w.time) / MINUTES_PER_DAY) : 0;
   if (w.time < end && ops(w).outcome.endedAt === null) gameEngine.advance(w, end);
   const o = ops(w);
   const all = [...o.past, ...(o.well ? [o.well] : [])];
@@ -419,6 +448,8 @@ function campaign(seed: string, prof: Profile) {
     // Each hole: did it end dry, was there oil within reach below it (truth), and how far below the bottom.
     holes: all.map((x) => { const pay = truthPay(seed, x.x, x.y); return { id: x.id, dry: x.status === "dry", barren: pay === null, gapFt: pay === null ? null : Math.round(pay - x.depthFt) }; }),
     capFailed: rec.capFailed,
+    // M10.0: the first hour, beyond solvency.
+    firstHour: { commands: tally.commands, byType: tally.byType, firstSpudDay, idleToEnd, producingWaitDays: waitDays, cashAt6moAfterOil: cashAt6mo, canFundSecondWell: cashAt6mo !== null && cashAt6mo >= 1_500, contracts: tally.byType["company.contract"] ?? 0, paidBackers: paidBackers / 100, called, startCash: START_CASH ?? 1500, syndicate: SYNDICATE },
   };
 }
 
