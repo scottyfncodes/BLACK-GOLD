@@ -32,7 +32,7 @@ import { ACCRUAL_UNITS, RATE_PERCENT, BORROW_STEP_CENTS, creditLimitCents, dayAc
 import { CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, contractOffered, recoveryPaths, type Position } from "../company/recovery";
 import { candidatesFor, dayRateCents, emptyCrew, emptyRecord, type Driller, type DrillerRecord } from "../company/crew";
 import { abilityOf } from "../hidden/drillers";
-import { assess, type Advice, type Observations } from "../company/judgement";
+import { assess, noFootage, type Advice, type Observations } from "../company/judgement";
 import { MAX_NOTES, type DeclineMemo, type DrillerNote, type Recommendation } from "../company/crew";
 import { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, PIPE, pullDays, SALVAGE, salvageFraction, stringCostCents, waterCut, type DriveJob } from "../company/casing";
 import { seatSeals } from "../hidden/casing";
@@ -513,9 +513,16 @@ function consult(ctx: Ctx, w: Well): void {
   if (!w.auto || w.busy || (status !== "drilling" && status !== "stuck")) return;
   const a = abilityOf(ctx.seed, crew.driller.id);
   const bucket = Math.floor(w.depthFt / 25);
-  const advice = assess(observe(st, w, ctx.now), a, crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
+  const seen = observe(st, w, ctx.now);
+  let advice = assess(seen, a, crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
   if (!advice) return;
-  if (stillDeclined(crew.declined[advice.kind], circumstances(st, w, ctx.now), advice.kind)) return;
+  const now = circumstances(st, w, ctx.now);
+  if (stillDeclined(crew.declined[advice.kind], now, advice.kind)) {
+    // A remedy declined does not silence a hole that makes no footage.
+    const stall = advice.kind === "stalled" ? null : noFootage(seen, a, crew.driller.temperament);
+    if (!stall || stillDeclined(crew.declined.stalled, now, "stalled")) return;
+    advice = stall;
+  }
   // Trusted to judge: act within this month's budget, never below the recovery reserve.
   const c = toCalendar(ctx.now), month = c.year * 12 + (c.month - 1);
   if (crew.orders.month !== month) { crew.orders.month = month; crew.orders.spentCents = 0; }

@@ -167,6 +167,8 @@ function drillOut(w: WorldState, prof: Profile, site: Site, rec: Rec): void {
     const q = ops(w).crew.pending;
     if (q) {
       let accept = true;
+      // The truth bound knows whether oil lies below a hole that makes no footage: it keeps bailing if so.
+      if (q.kind === "stalled" && prof === "omniscient") accept = truthPay(w.seed, well.x, well.y) === null;
       if (q.kind === "quit" || q.kind === "decide") {
         const p = pos(w);
         const daysLeft = (p.cashCents + (disciplined ? p.creditRoomCents : 0)) / 1_200;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gameEngine, MINUTES_PER_DAY, operationsOf, type WorldState } from "../../src/sim";
-import { assess, NO_HOLE, noHoleDays, type Observations } from "../../src/sim/company/judgement";
+import { assess, NO_HOLE, noFootage, noHoleDays, type Observations } from "../../src/sim/company/judgement";
 import type { Ability } from "../../src/sim/hidden/drillers";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 
@@ -43,8 +43,11 @@ describe("assess: a hole that makes no footage", () => {
     expect(assess({ ...OBS, noHole: { bails: 300, days: 6 } }, POOR, "methodical", 0.5, 0.5)?.kind).not.toBe("stalled");
     expect(assess({ ...OBS, noHole: { bails: 300, days: 9 } }, POOR, "aggressive", 0.5, 0.5)?.kind).toBe("stalled");
   });
-  it("comes before any talk of money: it is a fact about the hole, not a guess about the ground", () => {
-    expect(assess({ ...OBS, cashCents: 1_000, noHole: { bails: 300, days: 7 } }, GOOD, "methodical", 0.5, 0.5)?.kind).toBe("stalled");
+  it("comes after his remedies: with pipe left to drive through running sand, he advises that first; declined, the stall stands on its own", () => {
+    const o = { ...OBS, stringsLeft: 1, nextPipe: "6⅝-inch", nextDriveCents: 12_800, openSandFt: 20, noHole: { bails: 300, days: 7 } };
+    expect(assess(o, GOOD, "methodical", 0.5, 0.5)?.kind).toBe("drive");
+    expect(noFootage(o, GOOD, "methodical")?.kind).toBe("stalled");
+    expect(noFootage({ ...o, stuck: true }, GOOD, "methodical")).toBeNull();
   });
 });
 

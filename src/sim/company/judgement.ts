@@ -194,6 +194,21 @@ export function noHoleDays(a: Ability, t: Temperament): number {
   return NO_HOLE.days + NO_HOLE.poorDays * (1 - a.judgement) + (t === "aggressive" ? NO_HOLE.aggressiveDays : 0);
 }
 
+/**
+ * A hole that makes no footage: it fills as fast as it is cleaned. A fact about the hole, not a
+ * guess about the ground. He never plugs it himself: he says what he sees and what could still be
+ * tried, and asks. Offered after his remedies, and on its own when a remedy has been declined.
+ */
+export function noFootage(o: Observations, a: Ability, t: Temperament): Advice | null {
+  if (o.stuck || o.driving || o.noHole.bails < NO_HOLE.bails || o.noHole.days < noHoleDays(a, t)) return null;
+  const d = Math.round(o.depthFt), days = Math.floor(o.noHole.days);
+  const sand = o.inflowFtHr >= 4 ? "the sand comes back in as fast as we bail it" : o.inflowFtHr >= 1.5 ? "sand keeps running back in" : "the hole fills as fast as we clean it";
+  const left = o.stringsLeft > 0 && o.nextPipe
+    ? `The ${o.nextPipe} could still be driven through it (about ${usd(o.nextDriveCents)}); without it, nothing I know of will make hole here.`
+    : `Every size of pipe we have is in the hole already: there is nothing smaller to drive through it, and nothing I know of will make hole here.`;
+  return { kind: "stalled", text: `We've bailed ${o.noHole.bails} times from ${d} ft in ${days} days and made no hole: ${sand}. ${left} Every day of it is wages for nothing. I'd plug it, unless you want something else tried.`, costCents: 0 };
+}
+
 /** How many fishing jobs on one hole before he would rather plug it. */
 const FISH_LIMIT: Record<Temperament, number> = { cautious: 2, economical: 2, methodical: 3, aggressive: 5 };
 
@@ -220,17 +235,6 @@ export function assess(o: Observations, a: Ability, t: Temperament, noise: numbe
     const made = o.driving.lastTwoHoursFt < 1 ? `${Math.max(1, Math.round(o.driving.lastTwoHoursFt * 12))} inches` : `${o.driving.lastTwoHoursFt.toFixed(1)} ft`;
     return { kind: "setdrive", text: `The ${o.driving.pipe} has about stopped: ${made} in the last two hours with the maul going steady, ${Math.round(o.driving.drivenFt)} ft driven. ${REFUSAL_WORDS[t]} Set it here at ${Math.round(o.driving.shoeFt)} ft.`, costCents: 0 };
   }
-  // No footage: the hole is filling as fast as it is cleaned. A mechanical fact, not a guess about
-  // the ground, so it comes before any talk of money. He never plugs it himself: he says what he
-  // sees and what could still be tried, and asks.
-  if (o.noHole.bails >= NO_HOLE.bails && o.noHole.days >= noHoleDays(a, t)) {
-    const d = Math.round(o.depthFt), days = Math.floor(o.noHole.days);
-    const sand = o.inflowFtHr >= 4 ? "the sand comes back in as fast as we bail it" : o.inflowFtHr >= 1.5 ? "sand keeps running back in" : "the hole fills as fast as we clean it";
-    const left = o.stringsLeft > 0 && o.nextPipe
-      ? `The ${o.nextPipe} could still be driven through it (about ${usd(o.nextDriveCents)}); without it, nothing I know of will make hole here.`
-      : `Every size of pipe we have is in the hole already: there is nothing smaller to drive through it, and nothing I know of will make hole here.`;
-    return { kind: "stalled", text: `We've bailed ${o.noHole.bails} times from ${d} ft in ${days === 1 ? "a day" : `${days} days`} and made no hole: ${sand}. ${left} Every day of it is wages for nothing. I'd plug it, unless you want something else tried.`, costCents: 0 };
-  }
   const counsel = moneyConcern(o, a, t);
   if (counsel) return { kind: counsel.kind, text: counsel.text, costCents: 0 };
   // Sand that runs back in as fast as it is bailed: let-down pipe will hang in it. He knows it
@@ -239,6 +243,9 @@ export function assess(o: Observations, a: Ability, t: Temperament, noise: numbe
     const head = o.driveHead ? "" : ", and for that we need a drive head and clamps";
     return { kind: "drive", text: `The sand comes back in as fast as we bail it: about ${Math.max(1, Math.round(o.inflowFtHr))} ft an hour, and it heaves when the tools move. It's running sand. Pipe let down won't go through it; it will hang. I'd drive the ${o.nextPipe} through it${head}.`, costCents: o.nextDriveCents };
   }
+  // His remedies come first; with none to offer (or none taken), a hole that makes no footage.
+  const stall = noFootage(o, a, t);
+  if (stall) return stall;
   if (o.stringsLeft <= 0 || !o.nextPipe || o.depthFt - o.casedFt < 20) return null;
   // What he sees, blurred by how well he reads a hole.
   const sand = o.openSandFt * (1 + (noise - 0.5) * (1 - a.judgement) * 1.4);
