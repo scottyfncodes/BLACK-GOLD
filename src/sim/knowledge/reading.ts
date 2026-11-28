@@ -20,6 +20,12 @@ export interface Expectation {
 
 export interface SpotReading {
   expect: Expectation | null;
+  /**
+   * A hole nearer this spot than any that met the rock went well past the rock's depth without
+   * it: the spot is likely off the rock, on the flank, where the rock is not to be looked for at
+   * the crest's depth. Words saying so, naming both holes (M9a.1).
+   */
+  offRock: string | null;
   /** A hole on this rise went through the rock to the salt with no show: words saying so. */
   rockDry: string | null;
 }
@@ -38,9 +44,14 @@ export function readSpot(evidence: readonly Evidence[], x: number, y: number): S
   const dry = holes.find((h) => h.rockDry);
   const rockDry = dry ? `the ${dry.name} went through the rock at ${ft(dry.rock!.topFt)} ft to the salt at ${ft(dry.saltFt!)} ft without a show` : null;
   const hole = holes.find((h) => h.rock);
+  // Off the rock: a hole nearer here than any that met the rock went well past it without it.
+  if (hole) {
+    const off = holes.find((h) => !h.rock && h.result === "dry" && h.deepestFt > hole.rock!.topFt + 150 && km(h, x, y) < km(hole, x, y));
+    if (off) return { expect: null, rockDry, offRock: `the ${off.name} went to ${ft(off.deepestFt)} ft without meeting the rock, nearer here than the ${hole.name}, which met it at ${ft(hole.rock!.topFt)} ft: this spot is likely off the rock, on the flank, where the sands lie against the salt below that depth` };
+  }
   if (hole) {
     const top = hole.rock!.topFt, within = hole.rock!.withinFt;
-    return { expect: { rockFt: [Math.max(0, top - within - 25), top + 40], basis: `the ${hole.name} met the rock at about ${ft(top)} ft, ${km(hole, x, y).toFixed(1)} km off`, source: "hole" }, rockDry };
+    return { expect: { rockFt: [Math.max(0, top - within - 25), top + 40], basis: `the ${hole.name} met the rock at about ${ft(top)} ft, ${km(hole, x, y).toFixed(1)} km off`, source: "hole" }, rockDry, offRock: null };
   }
   const readings = evidence.filter((e): e is ReadingEvidence => e.kind === "reading" && near(e, x, y, SAME_RISE_KM + 0.2)).sort((a, b) => b.t - a.t);
   const reading = readings.find((r) => r.verdict === "range" || r.verdict === "deep");
@@ -49,6 +60,7 @@ export function readSpot(evidence: readonly Evidence[], x: number, y: number): S
     return {
       expect: { rockFt: reading.verdict === "deep" || hi === null ? [lo, null] : [lo, hi], basis: reading.verdict === "deep" || hi === null ? `the geologist judged the rise too low to tell, and any rock deeper than ${ft(lo)} ft` : `the geologist put the rock at ${ft(lo)} to ${ft(hi)} ft`, source: "geologist" },
       rockDry: rockDry ?? (readings.some((r) => r.verdict === "dry") ? "the geologist holds that the rock on this rise is dry" : null),
+      offRock: null,
     };
   }
   const settler = evidence
@@ -57,7 +69,7 @@ export function readSpot(evidence: readonly Evidence[], x: number, y: number): S
     .find((s) => s.rock);
   if (settler) {
     const top = settler.rock!.topFt;
-    return { expect: { rockFt: [Math.max(0, top - 20), top + 40], basis: `${settler.e.owner} says his well struck hard rock at ${ft(top)} ft`, source: "settler" }, rockDry };
+    return { expect: { rockFt: [Math.max(0, top - 20), top + 40], basis: `${settler.e.owner} says his well struck hard rock at ${ft(top)} ft`, source: "settler" }, rockDry, offRock: null };
   }
-  return { expect: null, rockDry };
+  return { expect: null, rockDry, offRock: null };
 }

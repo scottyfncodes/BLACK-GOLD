@@ -123,4 +123,6 @@ describe("performance", () => {
 // M9a (geological intelligence: a hole's account records how it ended and reads open and tight
 // rock apart; the walk's words) moved it from "1496b4528ba93d" by words alone: with the accounts'
 // text and the log's messages left out, the run hashes identically before and after.
-const GOLDEN_TEN_YEAR_HASH = "0ea010e892dcc2";
+// M9a.1 (new worlds are made with geology version 2: patchy open caprock) moved it from
+// "0ea010e892dcc2" by the recorded version alone: with it set back to 1 the run hashes as before.
+const GOLDEN_TEN_YEAR_HASH = "0c58a5746c48f3";

@@ -81,4 +81,6 @@ describe("the field's golden run (M8)", () => {
 // kept on the well, and when a recommendation was declined); without those fields the run hashes as before.
 // M9a moved it from "020b95cb185b0c" by words alone (accounts' text, how a hole ended, the walk's
 // words); with those left out the run hashes identically before and after.
-const GOLDEN_FIELD_HASH = "092bce47fa186b";
+// M9a.1 moved it from "092bce47fa186b" by the recorded geology version alone (2, patchy open
+// caprock): this run's holes meet no caprock that changed, and with the version set back the run hashes as before.
+const GOLDEN_FIELD_HASH = "0ed7bbd0795103";

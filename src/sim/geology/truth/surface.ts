@@ -29,7 +29,7 @@ export interface SurfaceSign {
 const cache = new Map<string, SurfaceSign[]>();
 
 export function surfaceSigns(t: GeologyTruth): SurfaceSign[] {
-  const hit = cache.get(t.seed);
+  const hit = cache.get(`${t.seed}:${t.version}`);
   if (hit) return hit;
   const u = (...k: (string | number)[]) => rngUnit(t.seed, "surface", ...k);
   const out: SurfaceSign[] = [];
@@ -61,7 +61,7 @@ export function surfaceSigns(t: GeologyTruth): SurfaceSign[] {
     const p = projectKm(JEFFERSON_1890, [29.94 + u("mlat", k) * 0.03, -94.2 + u("mlon", k) * 0.22]);
     out.push({ id: `marsh:${k}`, kind: "gasSeep", x: p.x, y: p.y, strength: 0.3 + u("ms", k) * 0.4, visibility: 0.6, falsePositive: true });
   }
-  cache.set(t.seed, out);
+  cache.set(`${t.seed}:${t.version}`, out);
   return out;
 }
 

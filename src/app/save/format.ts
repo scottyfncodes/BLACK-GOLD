@@ -1,4 +1,4 @@
-import { GEOLOGY_VERSION, isSeed, MIGRATIONS as SIM_MIGRATIONS, worldProblem, type Engine, type WorldState } from "../../sim";
+import { GEOLOGY_VERSIONS, isSeed, useGeologyVersion, MIGRATIONS as SIM_MIGRATIONS, worldProblem, type Engine, type WorldState } from "../../sim";
 
 /**
  * The save file format. Pure (no I/O) so it is fully testable in Node.
@@ -62,6 +62,11 @@ export function decodeSave(
   if (!isRecord(raw.world)) throw new SaveError("The save contains no world.");
 
   let world = raw.world;
+  // The ground is regenerated from the seed with the version this world was made with, before
+  // anything (migrations included) reads it: a saved campaign keeps its ground.
+  const geo = isRecord(world.systems) && isRecord(world.systems.geology) ? world.systems.geology.version : 1;
+  if (!GEOLOGY_VERSIONS.includes(geo as number)) throw new SaveError(`This save's ground was made by a version of the geology this build does not know (version ${String(geo)}).`);
+  if (typeof world.seed === "string" && isSeed(world.seed)) useGeologyVersion(world.seed, geo as number);
   for (let v = version; v < currentVersion; v++) {
     const migrate = migrations[v];
     if (!migrate) throw new SaveError(`No migration from schema ${v} to ${v + 1}.`);
@@ -104,8 +109,8 @@ function assertLoadable(w: Record<string, unknown>, engine: Engine): asserts w i
     if (!(s.id in (w.systems as Record<string, unknown>))) fail(`missing state for system "${s.id}"`);
   }
   const geo = (w.systems as Record<string, unknown>).geology as { version?: unknown } | undefined;
-  if (geo && geo.version !== GEOLOGY_VERSION) {
-    throw new SaveError(`This save's ground was made by a different version of the geology (version ${String(geo.version)}; this build has ${GEOLOGY_VERSION}).`);
+  if (geo && !GEOLOGY_VERSIONS.includes(geo.version as number)) {
+    throw new SaveError(`This save's ground was made by a version of the geology this build does not know (version ${String(geo.version)}).`);
   }
   for (const st of Object.values(w.rng as Record<string, unknown>)) {
     if (!Array.isArray(st) || st.length !== 4 || !st.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff)) {

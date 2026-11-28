@@ -22,7 +22,7 @@ export { rivalHolder, type RivalWell, type RivalLease, type RushState, type Riva
 export type * from "./knowledge/types";
 export { printedMap, PRINT_RELIEF_FT, type PrintedMap, type PrintedHill, type PrintedWell } from "./surface/print";
 export { WALK_DAYS, CONSULT_DAYS, INQUIRE_DAYS, FIELD_COSTS, errandCost } from "./systems/fieldwork";
-export { GEOLOGY_VERSION } from "./geology/truth/model";
+export { GEOLOGY_VERSION, GEOLOGY_VERSIONS, useGeologyVersion } from "./geology/truth/model";
 export { MIGRATIONS, worldProblem, type Migration } from "./migrations";
 export { ACCRUAL_UNITS, creditLimitCents, collateralCents, netPerBarrelCents, OIL_ADVANCE, RIG_ADVANCE, RIG_BOOK, RIG_RESALE, RATE_PERCENT, BORROW_STEP_CENTS, USED_RIG_PRICE, STRIKES_TO_FORECLOSE, type BankState } from "./company/bank";
 export { attemptCents, contractOffered, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, MIN_ATTEMPT_DAYS, recoveryPaths, type Position, type RecoveryPath } from "./company/recovery";
