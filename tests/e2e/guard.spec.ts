@@ -177,13 +177,15 @@ test("borrowing to the limit and losing it ends the campaign plainly, and a new 
 
 test("the first producing well is acknowledged as the goal met", async ({ page }) => {
   test.setTimeout(90_000);
-  // A world whose hill flank holds shallow oil, with no running sand above it (found with truth, test only).
+  // A world whose hill holds shallow oil, with no running sand above it (found with truth, test only).
+  // Geology version 2 (M9a.1): the caprock is patchy, and the old spot (0.15, 0.1 km off the hill)
+  // now stands in sulphur water; this one, a little further east, is still on the oil.
   await start(page, "00000000000e0895");
   const hill = (await snap(page)).print.hills[0]!;
-  await tapKm(page, hill.x + 0.15, hill.y + 0.1);
+  await tapKm(page, hill.x + 0.25, hill.y + 0.1);
   await page.getByTestId("lease-asking").click();
   await page.getByTestId("stake").click();
-  await tapKm(page, hill.x + 0.15, hill.y + 0.1);
+  await tapKm(page, hill.x + 0.25, hill.y + 0.1);
   const rig = page.getByRole("dialog", { name: /The rig/ });
   await page.getByTestId("driller").click();
   await rig.getByRole("button", { name: "← Map" }).click();
