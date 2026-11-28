@@ -29,7 +29,7 @@
  */
 import { it } from "vitest";
 import { appendFileSync } from "node:fs";
-import { CAMPAIGN_START, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, type Evidence, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, riseNear, risesOf, WALK_DAYS, type Evidence, type Rise, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 import { JEFFERSON_1890, projectKm } from "../../src/content/geography/jefferson1890";
 import type { FieldState } from "../../src/sim/hidden/reservoir";
@@ -313,7 +313,89 @@ function prospectsNow(w: WorldState, tried: Site[]): number {
   return n;
 }
 
-type Strategy = "passive" | "explorer";
+type Strategy = "passive" | "explorer" | "reader";
+
+// ───────────────────────────────────────────── the reader (M9a): decides from the case for each rise
+/**
+ * The reader explores as the explorer does, but chooses its holes from the case the field notes
+ * give for each rise (`risesOf`, public): untested rises, ranked as before; a deeper test where a
+ * hole stopped above the rock or in it; under a tight, dry crest, a step out onto the flanks
+ * (beyond the crest hole, then beyond the last hole still on the rock, then between the holes that
+ * bracket the rock's edge, then round the rise at that distance); under an open, dry crest,
+ * nothing more unless something on the rise speaks against it (a seep, a show off the rock). It
+ * reads nothing else. A fixed script: a player may read better or worse.
+ */
+type ReaderKind = "crest" | "deeper" | "flank" | "edge" | "round" | "against";
+type ReaderChoice = { site: Site; kind: ReaderKind; rise: Rise } | null;
+function readerChoice(w: WorldState, sites: Site[], tried: Site[], follow: Map<string, number>): ReaderChoice {
+  const rises = risesOf(evidence(w), printedMap(w.seed));
+  const producers = ops(w).production.producers;
+  const mine = (p: { x: number; y: number }) => producers.some((q) => dist(q, p) < OWN_FIELD_KM);
+  const allHoles = rises.flatMap((r) => r.holes);
+  // Not on top of a hole already drilled (a deeper test goes beside the hole it finishes).
+  const free = (p: { x: number; y: number }, beside?: { x: number; y: number }) => surveyAt(p.x, p.y) && !tried.some((t) => t !== beside && dist(t, p) < (beside && dist(t, beside) < 0.05 ? 0.05 : 0.25)) && !allHoles.some((h) => dist(h, p) < (beside && dist(h, beside) < 0.05 ? 0.05 : 0.25));
+  const out: { site: Site; kind: ReaderKind; rise: Rise; pri: number }[] = [];
+  for (const r of rises) {
+    if (mine(r) || r.status === "oil") continue;
+    const sign = sites.find((s) => s.rise && dist(s.rise, r) < 0.6);
+    const ex = expectAt(w, r.x, r.y);
+    const depthPenalty = (ex && !ex.rockDry ? (ex.hi ?? ex.lo + 600) : 1_600) / 1_000;
+    if (ex && !ex.rockDry && ex.lo > 2_300) continue;
+    const score = (sign?.score ?? 0.2) - depthPenalty;
+    const base: Site = sign ?? { x: r.x, y: r.y, payHintFt: null, why: r.name, rise: { x: r.x, y: r.y } };
+    const n = follow.get(r.id) ?? 0;
+    const at = (x: number, y: number) => ({ ...base, x, y, rise: { x: r.x, y: r.y } });
+    if (r.status === "untested") { if (free(base)) out.push({ site: base, kind: "crest", rise: r, pri: score }); continue; }
+    // A hole that did not test what it was meant to: a deeper test beside it, once.
+    const unfinished = r.holes.find((h) => h.from === "own" && (h.test === "short" || h.test === "inRock") && h.result === "dry");
+    if (unfinished && n < 1) {
+      const d = Math.hypot(unfinished.x - r.x, unfinished.y - r.y) || 1;
+      const p = d > 0.15 ? at(unfinished.x + ((r.x - unfinished.x) / d) * 0.12, unfinished.y + ((r.y - unfinished.y) / d) * 0.12) : at(unfinished.x + 0.12, unfinished.y);
+      if (free(p, unfinished)) { out.push({ site: p, kind: "deeper", rise: r, pri: score + 0.5 }); continue; }
+    }
+    // Holes only off the rock: back toward the crest, once.
+    if (!r.holes.some((h) => h.rockFt !== null) && r.holes.some((h) => h.test === "past" && h.from === "own") && n < 1 && free(at(r.x, r.y))) { out.push({ site: at(r.x, r.y), kind: "crest", rise: r, pri: score }); continue; }
+    if (!r.crest || n >= 3) continue;
+    // Which way off the crest: toward the strongest sign, else away from the holes already drilled.
+    const signDir = sign?.toward && dist(sign.toward, r) > 0.05 ? { x: (sign.toward.x - r.x) / dist(sign.toward, r), y: (sign.toward.y - r.y) / dist(sign.toward, r) } : null;
+    const away = (() => { const hs = r.holes.filter((h) => h.km > 0.2); if (!hs.length) return { x: 0.8, y: -0.6 }; const mx = hs.reduce((a, h) => a + (h.x - r.x) / h.km, 0), my = hs.reduce((a, h) => a + (h.y - r.y) / h.km, 0); const m = Math.hypot(mx, my) || 1; return { x: -mx / m, y: -my / m }; })();
+    const dir = signDir ?? away;
+    if (r.crest.rock === "open") {
+      // Against the crest's reading: a seep or a show off the rock. One look at the flank, toward it.
+      const against = !!signDir || r.holes.some((h) => h.rockFt === null && (h.shows.some((s) => s.kind !== "sulphur") || h.sheenFt !== null));
+      if (against && n < 1) { const p = at(r.x + dir.x * 0.9, r.y + dir.y * 0.9); if (free(p)) out.push({ site: p, kind: "against", rise: r, pri: score - 0.2 }); }
+      continue;
+    }
+    if (r.edge) {
+      const mid = at((r.edge.on.x + r.edge.off.x) / 2, (r.edge.on.y + r.edge.off.y) / 2);
+      if (free(mid) && dist(r.edge.on, r.edge.off) > 0.3) { out.push({ site: mid, kind: "edge", rise: r, pri: score + 0.3 }); continue; }
+      const rad = dist(mid, r), ux = (mid.x - r.x) / (rad || 1), uy = (mid.y - r.y) / (rad || 1);
+      const round = at(r.x - ux * rad, r.y - uy * rad);
+      if (free(round)) out.push({ site: round, kind: "round", rise: r, pri: score + 0.1 });
+      continue;
+    }
+    // No edge yet: beyond the farthest hole still on the rock.
+    const onRock = r.holes.filter((h) => h.rockFt !== null || h.saltFt !== null).sort((a, b) => b.km - a.km)[0];
+    const step = (onRock?.km ?? 0) + (onRock && onRock.km > 0.2 ? 0.5 : 0.9);
+    const p = at(r.x + dir.x * step, r.y + dir.y * step);
+    if (free(p)) out.push({ site: p, kind: "flank", rise: r, pri: score + 0.3 });
+  }
+  const best = out.sort((a, b) => b.pri - a.pri)[0];
+  return best ? { site: best.site, kind: best.kind, rise: best.rise } : null;
+}
+
+/** The structure under a spot (truth, measurement only): is there oil in reach anywhere on it? */
+function structureHasOil(seed: string, x: number, y: number): boolean | null {
+  const t = generateGeology(seed);
+  const d = t.domes.map((dm) => ({ dm, r: Math.hypot(dm.x - x, dm.y - y) })).sort((a, b) => a.r - b.r)[0];
+  if (!d || d.r > d.dm.upliftR + 0.5) return null;
+  if (!isCharged(d.dm)) return false;
+  for (let a = 0; a < 16; a++) for (const rr of [0.05, d.dm.saltR * 0.6, d.dm.saltR + 0.1, d.dm.saltR + d.dm.flankW * 0.5, d.dm.saltR + d.dm.flankW * 0.9]) {
+    const px = d.dm.x + Math.cos((a * Math.PI) / 8) * rr, py = d.dm.y + Math.sin((a * Math.PI) / 8) * rr;
+    if (surveyAt(px, py) && truthPay(seed, px, py) !== null) return true;
+  }
+  return false;
+}
 
 function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldworkDone: boolean) {
   const w = structuredClone(start);
@@ -321,7 +403,9 @@ function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldw
   const log: Log = { spans: [] };
   const tried = [...triedBefore];
   const skipTotals: Record<Skip, number> = { ownField: 0, ruledOut: 0, tooDeep: 0, rivalDry: 0, rivalField: 0, tried: 0 };
-  const holes: { x: number; y: number; id: string; kind: string; costCents: number; t: number }[] = [];
+  const holes: { x: number; y: number; id: string; kind: string; costCents: number; t: number; rise?: string; status?: string; crest?: string | null; read?: string[] }[] = [];
+  const follow = new Map<string, number>();
+  let rewalked = 0;
   const decisions = { drill: 0, capital: 0, land: 0, noProspect: 0 };
   let fieldworkDays = 0, refreshed = 0, landRefusals = 0;
   const snaps: Record<string, ReturnType<typeof measure>> = {};
@@ -345,8 +429,21 @@ function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldw
         continue;
       }
       const sites = rankM7(w, readCountry(w));
-      const choice = nextSite(w, sites, tried);
+      let choice: Choice;
+      let reader: ReaderChoice = null;
+      if (strategy === "reader") {
+        reader = readerChoice(w, sites, tried, follow);
+        choice = reader ? { site: reader.site, kind: "rise", skips: { ownField: 0, ruledOut: 0, tooDeep: 0, rivalDry: 0, rivalField: 0, tried: 0 } } : { site: null, skips: { ownField: 0, ruledOut: 0, tooDeep: 0, rivalDry: 0, rivalField: 0, tried: 0 } };
+      } else choice = nextSite(w, sites, tried);
       for (const k of Object.keys(choice.skips) as Skip[]) skipTotals[k] += choice.skips[k];
+      if (!choice.site && strategy === "reader" && rewalked < Math.floor((w.time - t0) / YEAR) + 1) {
+        // The reader walks the ground again once a year: a walk is one look, and low rises are missed.
+        rewalked++;
+        let d = 0;
+        for (const s of SURVEYS) if (pos(w).cashCents > WALK_DAYS(s.acres) * 50 + RESERVE_CENTS) d += errand(w, "fieldwork.walk", { surveyId: s.id });
+        fieldworkDays += d;
+        if (d > 0) { span(log, "fieldwork", before, w.time, capitalNow(), 0); continue; }
+      }
       if (!choice.site) {
         // Nothing worth a hole by its evidence. Buy more, once a year at most: the geologist on every
         // rise not yet read, and the settlers' logs near the best of them.
@@ -387,14 +484,19 @@ function play(start: WorldState, strategy: Strategy, triedBefore: Site[], fieldw
       decisions.drill++;
       tried.push(choice.site);
       const id = ops(w).well!.id;
+      // What the notes said of the rise when the hole was chosen (for both explorers).
+      const riseAt = riseNear(risesOf(evidence(w), printedMap(w.seed)), choice.site.x, choice.site.y);
+      if (reader && reader.kind !== "crest") follow.set(reader.rise.id, (follow.get(reader.rise.id) ?? 0) + 1);
       drillOut(w);
-      holes.push({ x: choice.site.x, y: choice.site.y, id, kind: choice.kind, costCents: spentOnWells(w) - spent0, t: (before - t0) / DAY });
+      holes.push({ x: choice.site.x, y: choice.site.y, id, kind: reader ? reader.kind : choice.kind, costCents: spentOnWells(w) - spent0, t: (before - t0) / DAY, rise: riseAt?.name, status: riseAt?.status, crest: riseAt?.crest?.rock ?? null, read: riseAt?.read.slice(0, 4) });
       span(log, "drilling", before, w.time, capitalNow(), 0);
     }
     if (w.time < t0 + at) gameEngine.advance(w, t0 + at);
     snaps[label] = measure(w, t0, holes);
   }
-  return { strategy, stalledHoles: stalls.holes - stalls0, fieldworkDays, decisions, landRefusals, skips: skipTotals, holes: holes.map((h) => ({ ...h, ...holeTruth(w, h) })), spans: summarise(log), ...snaps };
+  // Every rise the notes judged by its crest, and whether its structure holds oil in reach (truth, measurement only).
+  const judged = risesOf(evidence(w), printedMap(w.seed)).filter((r) => r.crest && !r.holes.some((h) => h.result === "oil")).map((r) => ({ name: r.name, crest: r.crest!.rock, edge: !!r.edge, oil: structureHasOil(w.seed, r.x, r.y), read: r.read, open: r.open }));
+  return { strategy, judged, stalledHoles: stalls.holes - stalls0, fieldworkDays, decisions, landRefusals, skips: skipTotals, holes: holes.map((h) => ({ ...h, ...holeTruth(w, h) })), spans: summarise(log), ...snaps };
 }
 
 /** Collapse the timeline: days in each state, and idle days with money and a prospect in hand. */
@@ -475,6 +577,9 @@ function measure(w: WorldState, t0: number, holes: { x: number; y: number }[]) {
     producers: o.production.producers.length,
     newFields: newFields.size,
     holesAfter: holes.length,
+    // Where the oil is being drawn (public positions): the company's producers and other operators' oil wells.
+    producersAt: o.production.producers.map((p) => ({ x: p.x, y: p.y })),
+    rivalOilAt: o.rush.wells.filter((r) => r.status === "oil").map((r) => ({ x: r.x, y: r.y })),
     spentAfter: (o.ledger.entries.filter((e) => e.t > t0 && e.category !== "production" && e.category !== "bank" && e.category !== "opening").reduce((a, e) => a - e.lines.filter((l) => l.account === "cash" && l.cents < 0).reduce((b, l) => b + l.cents, 0), 0)) / 100,
     ...opportunities(w, explored),
   };
@@ -546,7 +651,7 @@ function cohortA(seed: string) {
   if (rej(cmd(w, "rig.spud", site))) return { cohort: "A", seed, strike: false, why: "no spud" };
   if (drillOutM8(w, 2500) !== "oil") return { cohort: "A", seed, strike: false, why: "first well failed" };
   const first: Site = { x: site.x, y: site.y, payHintFt: null, why: "discovery" };
-  return { cohort: "A", seed, strike: true, strikeDay: Math.round(w.time / DAY), cashAtStrike: ops(w).cash, rows: (["passive", "explorer"] as Strategy[]).map((st) => play(w, st, [first], false)) };
+  return { cohort: "A", seed, strike: true, strikeDay: Math.round(w.time / DAY), cashAtStrike: ops(w).cash, rows: (["passive", "explorer", "reader"] as Strategy[]).map((st) => play(w, st, [first], false)) };
 }
 
 /** M7's disciplined campaign to its first production (36 months at most), unchanged. */
@@ -568,7 +673,7 @@ function cohortB(seed: string) {
     drillOut(w);
   }
   if (!ops(w).production.producers.length) return { cohort: "B", seed, strike: false, why: ops(w).outcome.endedAt !== null ? "bankrupt" : "no production in 36 months" };
-  return { cohort: "B", seed, strike: true, strikeDay: Math.round((w.time - CAMPAIGN_START) / DAY), cashAtStrike: ops(w).cash, holesBefore: wells, rows: (["passive", "explorer"] as Strategy[]).map((st) => play(w, st, tried, true)) };
+  return { cohort: "B", seed, strike: true, strikeDay: Math.round((w.time - CAMPAIGN_START) / DAY), cashAtStrike: ops(w).cash, holesBefore: wells, rows: (["passive", "explorer", "reader"] as Strategy[]).map((st) => play(w, st, tried, true)) };
 }
 
 /** m7.harness.ts's nextSiteM7, unchanged (cohort B before its discovery). */

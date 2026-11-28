@@ -647,7 +647,7 @@ function pullReckoning(st: OperationsState): { wellId: string; costCents: number
 function finish(ctx: Ctx, w: Well, status: "gusher" | "dry", outcome: string): void {
   const st0 = S(ctx);
   // The hole's account is written before the books close on it, and the company keeps it.
-  const account = accountOf(st0, w, status === "dry" ? "dry" : outcome.startsWith("OIL") ? "oil" : "gas");
+  const account = accountOf(st0, w, status === "dry" ? "dry" : outcome.startsWith("OIL") ? "oil" : "gas", outcome);
   st0.notebook.push({ ...account, id: `acct-${w.id}`, t: ctx.now });
   ctx.schedule(ctx.now, "knowledge.account", account as unknown as Json);
   const rec = recordOf(S(ctx), w);

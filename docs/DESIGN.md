@@ -1382,6 +1382,84 @@ Guardrails:
   - findings unchanged: rig busy 1–3%, idle for want of a prospect 1,617–1,786 of 1,825 days, never idle with money and a prospect in hand;
   - explorer against passive: −$430 in A, −$1,554 in B (both not significant).
 
+**M9a, geological intelligence (as built)**
+
+*Principle.* The game helps the owner form a view of a rise; it does not hand him one.
+- Each rise's case is in three parts: what has been seen, what the company makes of it, and what is not known.
+- Every reading names the holes and signs it rests on and says it may be wrong. Evidence that speaks the other way is kept beside it.
+- No coordinates, markers, scores or probabilities.
+- The game never says a rise or a field is finished with: a hole proves only the ground it went through.
+
+*What was built.* No new mechanics, no change to the geology or to discovery.
+- `sim/knowledge/rises.ts` (lint-sealed from truth and everything hidden) gathers every rise the company knows of: printed hills, rises noticed walking, and signs with no rise near them. To each it assigns its holes: the company's own logs, logs told by a driller or owner (hearsay), and other operators' wells known only from the news.
+- What each hole tested:
+  - through the rock to the salt;
+  - into the rock and stopped;
+  - stopped above where the rock was looked for;
+  - past it with no rock;
+  - no rock and nothing to judge by.
+
+  How it ended (in running sand, for the money, for trouble with the tools, at the tools' depth) comes from the words the hole's end was recorded in.
+- **Open or tight rock.** Open rock stands full of sulphur water. With no oil, that tells against oil anywhere on the rise ("but it is one hole, and no proof"). Tight rock, hard and dry, "tells nothing of the sands on the flanks".
+- **Where the rock ends.** A hole on the rock and a hole off it bracket the edge. "If oil lies in sands against the salt on this rise, it would be beyond the rock's edge: between those two holes, and round the rise at about that distance from the crest. It may not be there at all." Only the two holes are named; no spot is marked.
+- **Shows.** Any show or rainbow in a dry hole is read both ways. Against an open crest's reading, a seep or show is kept: "Signs and the crest hole do not agree; one of them misleads."
+- **Hole accounts** now say when a hole stopped above the rock it was meant to test, or within it, and read open and tight rock apart.
+- **Walking.** "Walked the survey. Nothing noticed this time: a low rise is easily walked over." The chance to notice a rise on a later walk is unchanged.
+- **UI:** a survey's page shows "The case for {rise}: no hole yet / partly tested / the crest tested / oil found", with *Seen*, *What we make of it* (readings, not facts) and *Not known*.
+- **Saves and determinism:** save-compatible; one optional field records how a hole ended. Golden runs re-pinned by words alone. With the accounts' text and the log messages left out, they hash identically before and after.
+
+*Measured: the reader* (`tools/analysis/m9.harness.ts`, `m9a-compare.mjs`; the M9.0 worlds, five years after a discovery).
+- The reader chooses its holes only from the case the notes give:
+  - untested rises, as before;
+  - a deeper test beside a hole that stopped above the rock or in it;
+  - under a tight, dry crest, a step onto the flanks: beyond the crest, beyond the last hole still on the rock, between the holes that bracket the edge, then round the rise at that distance;
+  - under an open, dry crest, nothing, unless a seep or show speaks against it.
+- It also walks the ground again once a year. It is a fixed script; a player may read better or worse.
+
+| Five years after the discovery | Explorer (M9.0) A | Reader A | Explorer B | Reader B |
+|---|---|---|---|---|
+| Worlds finding a new field | 17 of 92 (18%) | 23 (25%) | 2 of 42 (5%) | 5 (12%) |
+| New fields | 17 | 25 | 3 | 7 |
+| Holes / spent after the discovery, a world | 3.0 / $5,361 | 4.9 / $8,484 | 1.3 / $1,979 | 3.3 / $5,311 |
+| Holes per new field / spent per new field | 16.4 / $29,013 | 18.1 / $31,220 | 18.3 / $27,708 | 19.7 / $31,865 |
+| Capital, mean (p10 / median / p90) | $29,062 ($13,010 / $24,425 / $53,988) | $28,478 ($9,356 / $23,442 / $52,260) | $28,330 | $27,324 |
+| Rig drilling / fieldwork / idle with nothing to drill (days of 1,825) | 52 / 156 / 1,617 | 88 / 510 / 1,227 | 20 / 2 / 1,786 | 61 / 319 / 1,428 |
+
+- **Reader against explorer, capital, paired:**
+  - A: −$584 (CI −$2,665 to $1,727; median −$2,019; better in 21, worse in 71; best tenth +$6,774, worst −$7,592).
+  - B: −$1,006 (CI −$3,417 to $1,299).
+- **Reader against passive, capital:** A −$1,014; B −$2,560 (neither significant).
+- **Where the new fields came from** (cohort A):
+
+  | Hole kind | Holes | Oil |
+  |---|---|---|
+  | Deeper test beside a hole that stopped short | 18 | 4 |
+  | Step onto the flanks under a tight crest | 59 | 5 |
+  | Edge | 24 | 0 |
+  | Round | 17 | 0 |
+  | Crest of untested rises | 334 | 16 |
+
+  The explorer's untested crests: 272, with 17 oil. Re-walking found more rises, but their crests struck oil at the same low rate.
+- **Redundant holes:** neither explorer drilled again on a rise whose open crest read against oil. M7's rules already avoided ground "ruled out". So M9a's gain is not fewer wasted holes but holes in places the old reading gave up on.
+
+*Misleading readings.*
+- **Open, dry crest "tells against oil":** never wrong in 97 rises (0 of 79 in A, 0 of 18 in B). In this geology charged open caprock always holds oil at its top, and an uncharged dome holds none on its flanks. The reading is worded as fallible but has not yet failed. A player will learn to trust it absolutely. That is a property of the geology, left unchanged as decided; it is the first thing to revisit if the readings should stay a matter of judgement.
+- **Tight, dry crest "tells nothing of the flanks":** the structure was barren in 61% (A) and 74% (B) of such rises. The honest uncertainty costs money. 100 reader holes on tight-crest rises found oil 4 times in A.
+- **Edges and rounds:** 41 holes, no oil in A, one edge in B. The bracket is a defensible reading that seldom pays under this geology.
+- **No privileged stop.** In worlds where no oil was left in reach (truth), the reader drilled 4.3 holes and spent $7,657 (A), against the explorer's 2.7 and $4,951. Knowing more about rises does not tell a company when the country is empty, and nothing in the game does.
+
+*Findings, reported before any balancing.*
+- **Discoveries:** geological intelligence turns information exhaustion into more discoveries (+47% new fields in A, +133% in B). The rig is still idle for want of a prospect two-thirds of the time.
+- **Money:** it does not make exploration pay better. Each extra field costs about what it brings in over the remaining years, and capital is unchanged within noise. That fits "not easier to find": reading the rises well finds more, reading them badly costs more.
+- **Strongest new reasoning:** recognising a hole that did not test what it was meant to (22% of deeper tests found oil), then flank steps after a tight crest (8%).
+- **Multiple rigs stay unjustified:** opportunities do not exceed one rig's capacity.
+- **Limits:**
+  - one fixed reader script;
+  - cohort B is small;
+  - the truth measures of "oil in reach on the structure" are coarse;
+  - edge and round rules are crude;
+  - the 21 structures with no surface sign remain out of scope (M9b, not started).
+
 ## 9. Open decisions
 
 Decisions taken so far are marked. Where a decision is still open, its default is noted and work proceeds on the default unless you say otherwise.
@@ -1418,6 +1496,11 @@ Decisions taken so far are marked. Where a decision is still open, its default i
       - developing a proven field should generally be more attractive than speculative exploration;
       - next is M9a, geological intelligence;
       - multiple rigs deferred until credible drilling opportunities regularly exceed one rig's capacity.
+    - M9a, geological intelligence: built (§8). The case for a rise, open and tight rock, holes that did not test, where the rock ends, walking as one look. Decided:
+      - open, dry caprock is strong but fallible evidence (geology unchanged);
+      - structures with no surface sign stay out of M9a;
+      - walking changed in its words only.
+    - Open after M9a: the open-crest reading has not yet misled (0 of 97). Whether to keep it so, or let the geology make it fallible, is a later decision. M9b only after review.
     - Provisional for M9 planning, not built:
       - $900 used and $1,500 new rigs, with a meaningful difference between them;
       - at most three rigs;

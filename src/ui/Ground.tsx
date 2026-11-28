@@ -1,6 +1,6 @@
 import type { Snapshot } from "../app/runtime";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
-import { readSpot, type AccountEvidence } from "../sim";
+import { readSpot, riseNear, risesOf, type AccountEvidence, type Rise } from "../sim";
 
 const ft = (n: number) => Math.round(n).toLocaleString("en-US");
 
@@ -39,6 +39,40 @@ export function GroundReading({ snap, surveyId }: { snap: Snapshot; surveyId: st
       {r.rockDry && <p class="red">No oil in the rock here, by our reading: {r.rockDry}.</p>}
       <p class="empty">Rock is no promise of oil. Where oil is found in this country, it is in that rock or in the sands against its flanks.</p>
     </div>
+  );
+}
+
+const STATUS: Record<Rise["status"], string> = { untested: "no hole yet", partly: "partly tested", crest: "the crest tested", oil: "oil found" };
+
+/** The rise a survey's ground belongs to, as the company has it: on the survey, or the nearest one whose holes reach it. */
+export function riseFor(snap: Snapshot, surveyId: string): Rise | null {
+  const rises = risesOf(snap.knowledge.evidence, snap.print);
+  const at = riseOf(snap, surveyId);
+  return rises.find((r) => r.surveyId === surveyId && Math.hypot(r.x - at.x, r.y - at.y) < 0.6) ?? rises.find((r) => r.surveyId === surveyId) ?? riseNear(rises, at.x, at.y);
+}
+
+/**
+ * The case for a rise: what has been seen of it, what the company makes of that, and what is not
+ * known. Built from the company's evidence only; it weighs nothing for the owner and never says a
+ * rise is finished with.
+ */
+export function RiseCase({ snap, surveyId }: { snap: Snapshot; surveyId: string }) {
+  const r = riseFor(snap, surveyId);
+  if (!r) return null;
+  return (
+    <details class="account rise-case" data-testid="rise-case" open={r.status !== "untested" || r.read.length > 0}>
+      <summary>The case for {r.name}: {STATUS[r.status]}</summary>
+      <h4>Seen</h4>
+      <ul>{r.seen.map((p, i) => <li key={i}>{p}</li>)}</ul>
+      {r.read.length > 0 && (
+        <>
+          <h4>What we make of it <small>readings, not facts</small></h4>
+          <ul class="suggests" data-testid="rise-read">{r.read.map((p, i) => <li key={i}>{p}</li>)}</ul>
+        </>
+      )}
+      <h4>Not known</h4>
+      <ul data-testid="rise-open">{r.open.map((p, i) => <li key={i}>{p}</li>)}</ul>
+    </details>
   );
 }
 
