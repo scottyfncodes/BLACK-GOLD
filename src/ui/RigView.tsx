@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { formatClock, formatDate, type GameRuntime, type Snapshot, type Speed } from "../app/runtime";
-import { CAP_COST, COSTS, DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, HAUL_LIMIT_BBL, MAX_STRINGS, MIN_STRING_FT, PIPE, stringCostCents, SWEET_FT, MINUTES_PER_DAY, wholeFeet, type DriveJob, type SampleEvidence } from "../sim";
+import { CAP_COST, COSTS, DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, haulQuote, MAX_STRINGS, MIN_STRING_FT, PIPE, stringCostCents, SWEET_FT, MINUTES_PER_DAY, wholeFeet, type DriveJob, type SampleEvidence } from "../sim";
 import { drawScene, SceneState } from "../render/rig/scene";
 import { CasingSheet } from "./Casing";
 import { AdviceCard } from "./Crew";
@@ -285,17 +285,20 @@ export function RigView({ runtime, snap, onClose }: Props) {
           <p>{well.outcome}</p>
           <p class="result-meta">{wholeFeet(well.depthFt)} ft in {days} days · ${Math.floor(snap.ops.cash)} left</p>
           {account && !(well.status === "gusher" && well.outcome?.startsWith("OIL")) && <HoleAccount account={account} />}
-          {well.status === "gusher" && well.outcome?.startsWith("OIL") && !capped && (
+          {well.status === "gusher" && well.outcome?.startsWith("OIL") && !capped && (() => {
+            const c = snap.ops.haul?.contract;
+            const haul = c ? `up to ${c.bblPerWellDay} bbl a day at ${c.centsPerBbl}¢, under contract` : `hauled about ${Math.round(haulQuote(well.x, well.y, snap.ops.haul).cents)}¢ a barrel by the field's teams`;
+            return (
             capBorrow > 0 ? (
               <button type="button" class="button button-primary" data-testid="cap" onClick={() => { audio.current.start(); if (!runtime.command("bank.borrow", { cents: capBorrow })) runtime.command("prod.cap", {}); }}>
-                Borrow ${capBorrow / 100} and cap it<small>${CAP_COST} · up to {HAUL_LIMIT_BBL} bbl a day by wagon</small>
+                Borrow ${capBorrow / 100} and cap it<small>${CAP_COST} · {haul}</small>
               </button>
             ) : (
               <button type="button" class="button button-primary" data-testid="cap" disabled={!capPath} onClick={act("prod.cap")}>
-                Cap it and sell the oil<small>{capPath ? `$${CAP_COST} · up to ${HAUL_LIMIT_BBL} bbl a day by wagon` : `$${CAP_COST}, more than the company can raise`}</small>
+                Cap it and sell the oil<small>{capPath ? `$${CAP_COST} · ${haul}` : `$${CAP_COST}, more than the company can raise`}</small>
               </button>
-            )
-          )}
+            ));
+          })()}
           {pullPath && pullPath.kind === "pull" && (
             <button type="button" class="button" data-testid="pull" onClick={act("rig.pull")}>
               Pull the casing<small>{Math.round(pullPath.costCents / (snap.ops.dayRate * 100))} days of rig time · about ${Math.round(pullPath.valueCents / 100)} back</small>

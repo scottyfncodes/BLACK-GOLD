@@ -1,6 +1,6 @@
 # M10, Oil Above Ground, and M10.0, the First Hour: plans and Stage 1 findings
 
-> **Status: Stage 2b (first-hour stabilization, primary sources, the model with documented costs) complete, for review before M10a.** Player-facing changes so far are only the approved phantom-reservoir fix (§7.1) and the first-hour stabilization (§7b.1). No M10 system is implemented. Starting capital, origins, M10a and M10b wait on the decisions in §9.
+> **Status: M10a (the oil's way to market) built and validated (§8c), for review before M10b.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
 > Wildcatter → Producer → Industrialist → Oil Baron. First oil should begin a new loop, not end the old one.
 
 ---
@@ -742,11 +742,9 @@ Read directly: USGS Bulletins 212 (1903) and 282 (1906), *Mineral Resources* 190
 3. **The books made distinct:** produced, pinched, hauled, drained by neighbours, sold.
 4. **The map shows the bottleneck:** teams on the road, a queue at the well, neighbours on the pool.
 5. **The grandfathered contract,** with exact parity tests.
-6. **Pits: a recommended change of plan.**
-   - At documented costs (7.2–13¢) they pay in 0–4 of 190 field-plans.
-   - Options:
-     - **(a) Keep them in M10a** as a buildable choice the economics will rarely favour. That is honest, but it is a mechanic that almost never matters.
-     - **(b) Move pits, with tanks, to the flush era** (1901 on), when production outruns any outlet. That is where history put them. **Recommended.**
+6. **Pits and tanks: deferred to the 1901 flush era (decided).**
+   - The primary-source research and documented costs are kept (§7b, `docs/research/m10-primary-sources.md`).
+   - No incentive is to be manufactured to bring them back early.
 
 **M10b, the purchaser's line:**
 - When a field's output justifies it, a purchaser lays a gathering line at a documented tariff (5–15¢ by distance, plus loading) and buys at its posted price, as Cullinan did.
@@ -786,13 +784,82 @@ The played session and the measurements raise these. They are not necessarily bu
 
 ---
 
-## 9. Decisions needed
-1. **Pits:**
-   - (b) move them, with tanks, to the flush era (recommended, on documented costs);
-   - or (a) keep them in M10a as a rarely-favoured choice.
-2. **M10a, as revised in §8:** hauling, choking, the books, the map, the grandfathered contract.
-3. **The Portal to Texas History:** its newspapers need a person to search them (§7b.2). They are the remaining hope of a Texas teaming rate. Is that worth doing before M10a, or not?
-4. **The Origins design questions** (§8b): taken up when Origins is planned.
+## 8c. M10a as built, and its validation
+
+### What was built
+- **Hauling (company/haul.ts):**
+  - **Teams shared by every operator:**
+    - The field's teams (starting at 25) are shared by the company and the Rush.
+    - Each well asks the teams for its oil: open, or as the company has set it.
+    - When the teams are short, every well gets the same share. What they cannot carry stays in the ground.
+    - Teams come toward the field's demand over about 60 days, and leave when it falls.
+  - **The rate:**
+    - A barrel's rate is a fixed charge plus wagon freight by the road mile, rising with the shortage (lagged about 10 days, capped at 4×).
+    - **Provisional gameplay calibration:** the fixed charge of 10.9¢ is set so a field at the median distance pays the old 20¢. It is not a documented Texas rate.
+    - Wagon freight is derived from a documented general freight rate. The lags and the cap are estimates.
+    - Every figure, with its standing, is in `economy1890.ts`, which the game now reads.
+  - **Nobody hauls at a loss:** a well whose rate would match what its barrel fetches after the royalty waits in the ground. This is a standing behaviour, not a click.
+- **Choking:** a well is set Open, ¾, ½, ¼ or Shut in, and the setting stands until changed.
+  - There is no mechanical penalty (decided). The oil stays in the tank, and neighbours on the same pool may draw it.
+- **The books, kept apart:** each well records, every month:
+  - what it could have made open;
+  - what was held back by the company;
+  - what was held back by hauling;
+  - what it sold, the revenue received, the hauling, the royalty, and the net.
+
+  The ledger's hauling entry is the real month's cost.
+- **Seen before committing capital:** a survey's notes quote the road miles to the railroad, the rate at today's going rate, whether the teams are short, and what a barrel leaves after royalty and hauling.
+  - The rig's capping button and the first-oil sheet say how the oil will be hauled.
+- **On the map:**
+  - each producing well's wagon road to the railroad, with wagons on it in proportion to its barrels;
+  - its rate at field scale;
+  - barrels waiting at the well when held back for want of teams;
+  - a valve mark when pinched or shut in;
+  - neighbours' roads in ink.
+- **The grandfathered contract:**
+  - **How it applies:** a schema-9 save with wells on its field loads with a standing contract on the old terms (150 bbl a day per well at 20¢) for a year from loading, or until the player ends it.
+  - **Parity:** a test replays a save recorded by the pre-M10a build day by day for 364 days, and matches its producers' barrels, every tank's draw and the cash exactly.
+  - Pinching is refused while the contract stands. The notes show the contract and its end date.
+- **Before first oil, nothing changes.** A world without a well carries no hauling state, and the ten-year golden hash is unchanged. The field golden is re-pinned on purpose.
+- **Unchanged:** geology, drilling odds, starting capital, the bank (which still values oil at a flat 20¢ haul), and the oil price series.
+
+### Validation in the game (95 matched strike worlds, five years, paired against the old rule)
+| | Passive | With offsets |
+|---|---|---|
+| Net oil income (gross − hauling − royalty), mean change | **+$4,053 (+17%)** | **+$1,183 (+3.5%)** |
+| Median change | +$4,112 | +$1,549 |
+| Better / worse | 62 / 33 | 51 / 44 |
+| Oil sold | +16% (the 150-bbl cap lifted) | +12% |
+| Hauling, ¢ a barrel: under 1 mile / 1–2 / 2–4 / 4+ | 14 / 19 / 32 / 41 | 14 / 20 / 33 / 44 |
+| Income change: under 1 mile / 1–2 / 2–4 / 4+ | +60% / +30% / −6% / −33% | +39% / +10% / −20% / −46% |
+| Teams short at some time | 59 of 95 worlds (median 40 days, p90 130) | 61 of 95 (median 20, p90 80) |
+| Rate at its highest (p90) | 2.0× | 2.0× |
+| Wells waiting for a payable rate | none | none |
+
+**What it shows:**
+- **The rate is neutral at the median field, as calibrated:** 19–20¢ at 1–2 miles.
+- **Income is not strictly neutral:** +17% passive and +3.5% with offsets. The difference is volume: the old 150-bbl cap is gone, so wells flow what the teams carry. Pooled across both plans, the change is about +9%, as Stage 2 predicted (+8%), and far below distance-only pricing (+39%).
+  - If you want income strictly neutral at the median field, a fixed charge of about 15¢ (instead of 10.9¢) would remove the volume effect (§9).
+- **Distance now matters both ways,** as intended: near-rail fields gain, and far fields lose a third or more.
+- **The teams bind for weeks in most fields,** and the rate roughly doubles at the worst. That is the transport bottleneck, visible on the map and in the notes.
+
+**Shutting in is penalised only by neighbours (paired: shut in for the first 180 days, then opened, versus open throughout):**
+
+| | Oil sold over five years | Net income |
+|---|---|---|
+| No neighbours on the company's pool (41 worlds) | **±0 bbl** | −$2,400 (the same oil sold in later, cheaper years) |
+| Neighbours on the pool (54 worlds) | **−39,733 bbl (−67%)** | −$17,257 |
+
+That is the rule of capture, and nothing else.
+
+**Not yet measured:** the first hour is unchanged by construction, since nothing changes before the first well. A PLAYCRAFT pass on a producing field should accompany M10b's review.
+
+---
+
+## 9. Decisions needed before M10b
+1. **The volume effect:** accept +17% passive / +3.5% with offsets (rate-neutral at the median; the gain is from lifting the 150-bbl cap), or recalibrate the fixed charge to about 15¢ for strict income neutrality at the median field.
+2. **M10b, the purchaser's gathering line,** at the documented tariff structure: 5–15¢ by distance, plus 5¢ to load cars, a storage charge and a sediment deduction.
+3. **The Origins design questions** (§8b) remain open, as decided.
 
 ---
 

@@ -1804,3 +1804,77 @@ table.book tr.nocash td {
   border-style: dashed;
   border-color: var(--ink-soft);
 }
+
+/* M10a: the oil's way to market. */
+.haul-quote,
+.haul-contract,
+.haul-field {
+  margin: 10px 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.haul-contract {
+  font-style: italic;
+}
+.well-account {
+  margin: 10px 0 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--paper-edge);
+}
+.well-account > p {
+  margin: 0 0 6px;
+}
+.chokes {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+.choke {
+  flex: 1 1 0;
+  min-height: var(--tap);
+  min-width: 0;
+  padding: 0 4px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.choke[aria-checked="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.choke:active:not(:disabled) {
+  background: var(--accent);
+  color: var(--paper);
+}
+.choke:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.month-account {
+  margin: 4px 0 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  font-size: 14px;
+}
+.month-account > div {
+  display: contents;
+}
+.month-account dt {
+  color: var(--ink-soft);
+}
+.month-account dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.month-account .net dt,
+.month-account .net dd {
+  color: var(--ink);
+  font-weight: 600;
+  border-top: 1px solid var(--paper-edge);
+  padding-top: 2px;
+}

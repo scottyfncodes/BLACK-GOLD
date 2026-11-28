@@ -55,6 +55,32 @@ export interface Producer {
   waterCut: number;
   /** Barrels sold, month by month, oldest first: the record a decline is read from. */
   months: number[];
+  /**
+   * M10a, this month so far: barrels of oil the well could have made open, those held back by the
+   * company's own setting and by the teams being short, and what hauling has cost (¢).
+   * Absent in saves before M10 until the first day under the new books.
+   */
+  monthPotentialBbl?: number;
+  monthChokedBbl?: number;
+  monthShortBbl?: number;
+  monthHaulCents?: number;
+  /** Yesterday: what it could have made open (oil, bbl), and what hauling a barrel from it cost (¢). */
+  lastPotentialBbl?: number;
+  lastRateCents?: number;
+  /** Last month's account, kept apart: made, held back, sold, and the money. */
+  lastMonth?: MonthAccount;
+}
+
+/** One well's month, with production, sales and money kept apart. */
+export interface MonthAccount {
+  month: string;
+  potentialBbl: number;
+  chokedBbl: number;
+  shortBbl: number;
+  soldBbl: number;
+  grossCents: number;
+  haulCents: number;
+  royaltyCents: number;
 }
 
 export interface ProductionBook {

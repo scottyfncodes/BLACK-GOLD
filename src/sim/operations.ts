@@ -4,6 +4,7 @@
  * fast the bit is cutting). Nothing here is geological truth; rock type is known only from
  * bailed samples (knowledge). Imports no truth.
  */
+import type { HaulState } from "./company/haul";
 import type { WorldState } from "./core/engine";
 import type { GameTime } from "./core/time";
 import type { AccountEvidence, ReadingEvidence, SampleEvidence, WellRecordEvidence } from "./knowledge/types";
@@ -136,6 +137,8 @@ export interface OperationsState {
   field: FieldState;
   /** The Rush: other operators' wells and leases, as Beaumont knows them (public). */
   rush: RushState;
+  /** M10a: the field's hauling, made when the field first has a well (absent before: no field, no hauling). */
+  haul?: HaulState;
   next: number;
 }
 
@@ -165,6 +168,8 @@ export interface OperationsView {
   past: Well[];
   /** Other operators in the field: their wells and leases as Beaumont knows them. */
   rush: RushState;
+  /** The field's hauling (public): teams, the rate's rise, a standing contract, the company's settings. Null before any well. */
+  haul: HaulState | null;
 }
 
 /** Rig time accrued today, in cents (whole cents, rounded once). */
@@ -174,7 +179,7 @@ export function accruedCents(o: OperationsState): number {
 
 export function operationsOf(world: Readonly<WorldState>): OperationsView {
   const o = world.systems.operations as unknown as OperationsState;
-  return { cash: (cashCents(o.ledger) - accruedCents(o)) / 100, debt: debtCents(o.ledger) / 100, ledger: o.ledger, leases: o.leases, production: o.production, bank: o.bank, contract: o.contract, outcome: o.outcome, crew: o.crew, tools: o.tools, dayRate: dayRateCents(o.crew) / 100, oilPriceCents: oilPriceCents(world.time), well: o.well, past: o.past, rush: o.rush };
+  return { cash: (cashCents(o.ledger) - accruedCents(o)) / 100, debt: debtCents(o.ledger) / 100, ledger: o.ledger, leases: o.leases, production: o.production, bank: o.bank, contract: o.contract, outcome: o.outcome, crew: o.crew, tools: o.tools, dayRate: dayRateCents(o.crew) / 100, oilPriceCents: oilPriceCents(world.time), well: o.well, past: o.past, rush: o.rush, haul: o.haul ?? null };
 }
 
 /** Samples are evidence like any other; they join the knowledge view. */

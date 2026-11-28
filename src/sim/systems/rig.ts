@@ -24,7 +24,8 @@ import { rngUnit } from "../core/rng";
 import { activeLease, askingTerms, emptyLeaseBook, ownerAccepts, REFUSAL_DAYS, surveyById, termEnd, type PublicNews } from "../company/leases";
 import { printedMap } from "../surface/print";
 import { CAP_COST, emptyProductionBook, HAULING_CENTS, oilPriceCents } from "../company/production";
-import { drawDay, emptyField, openTap } from "../hidden/reservoir";
+import { drawDay, drawWanted, emptyField, openTap, potentialToday } from "../hidden/reservoir";
+import { baseRateCents, haulShare, newHaulState, nextFactor, nextTeams, teamDaysPerBbl, worthHauling, type HaulState } from "../company/haul";
 import { resolveRival } from "../hidden/rivals";
 import { chooseSite, excitement, OPERATORS, RUSH } from "../rush/decide";
 import { emptyRush, rivalHolder, type PublicWell, type RivalWell } from "../rush/types";
@@ -967,8 +968,25 @@ function guard(ctx: Ctx, w: Well, before: number): void {
   }
 }
 
+/** A day as the books write it: "17 January 1891". */
+const formatDay = (t: number) => { const c = toCalendar(t); return `${c.day} ${MONTHS[c.month - 1]} ${c.year}`; };
+
 /** One day's oil from every capped well. */
 function produceDay(ctx: Ctx): void {
+  const st = S(ctx);
+  if (st.field.taps.length === 0) return;
+  // The field's hauling is made with its first well (a world without oil carries none).
+  const h = (st.haul ??= newHaulState());
+  if (h.contract && ctx.now >= h.contract.until) {
+    h.contract = null;
+    notice(ctx, "The standing teamster contract has run its year. The field's teams now haul at the going rate, and you may pinch in or shut in your wells as you choose.");
+  }
+  if (h.contract) { produceDayUnderContract(ctx, h.contract.centsPerBbl); return; }
+  produceDayMarket(ctx, h);
+}
+
+/** The old terms, exactly as before M10: every well hauled up to 150 bbl a day, at a flat rate. */
+function produceDayUnderContract(ctx: Ctx, centsPerBbl: number): void {
   const st = S(ctx);
   // Every open well on the field draws on its tank together; the company sees only its own barrels.
   const flows = drawDay(st.field);
@@ -982,7 +1000,59 @@ function produceDay(ctx: Ctx): void {
     p.lastDayBbl = bbl;
     p.cumBbl += bbl;
     p.monthBbl += bbl;
+    p.monthHaulCents = (p.monthHaulCents ?? 0) + bbl * centsPerBbl;
   }
+}
+
+/**
+ * The going rate: every well asks the teams for what it is let flow (open, or as the company has
+ * pinched it); when the teams are short each gets the same share of what it asked, and the rest
+ * stays in the ground. Oil only is hauled: water runs to the pit at the well.
+ */
+function produceDayMarket(ctx: Ctx, h: HaulState): void {
+  const st = S(ctx);
+  const byId = new Map(st.production.producers.map((p) => [p.wellId, p] as const));
+  const rivals = new Map(st.rush.wells.map((w) => [w.id, w] as const));
+  const asks: { wellId: string; open: number; let: number; oilShare: number; perBbl: number; x: number; y: number; dear: boolean }[] = [];
+  // The going rate is known in the morning: yesterday's.
+  const factor = h.last.factor, price = oilPriceCents(ctx.now);
+  let need = 0;
+  for (const tap of st.field.taps) {
+    const p = byId.get(tap.wellId), r = rivals.get(tap.wellId);
+    const at = p ?? r;
+    if (!at) continue;
+    const open = potentialToday(st.field, tap);
+    const dear = !worthHauling(baseRateCents(at.x, at.y) * factor, price);
+    const setting = dear ? 0 : p ? Math.max(0, Math.min(1, h.choke[tap.wellId] ?? 1)) : 1;
+    const oilShare = 1 - (p?.waterCut ?? 0);
+    const perBbl = teamDaysPerBbl(at.x, at.y);
+    asks.push({ wellId: tap.wellId, open, let: open * setting, oilShare, perBbl, x: at.x, y: at.y, dear });
+    need += open * setting * oilShare * perBbl;
+  }
+  const share = haulShare(need, h.teams);
+  const flows = drawWanted(st.field, Object.fromEntries(asks.map((a) => [a.wellId, a.let * share])));
+  for (const w of st.rush.wells) if (w.status === "oil") st.rush.monthOthersBbl += flows[w.id] ?? 0;
+  for (const a of asks) {
+    const p = byId.get(a.wellId);
+    if (!p) continue;
+    const bbl = Math.floor((flows[a.wellId] ?? 0) * a.oilShare);
+    const open = Math.floor(a.open * a.oilShare);
+    const rate = Math.round(baseRateCents(a.x, a.y) * factor);
+    if (p.cumBbl === 0 && p.lastDayBbl === 0) p.firstDayBbl = bbl;
+    p.lastDayBbl = bbl;
+    p.cumBbl += bbl;
+    p.monthBbl += bbl;
+    p.lastPotentialBbl = open;
+    p.lastRateCents = rate;
+    // Held back by the company's own setting; what the teams could not carry, or would not at a price worth paying, is "short".
+    const choked = a.dear ? 0 : Math.floor((a.open - a.let) * a.oilShare);
+    p.monthPotentialBbl = (p.monthPotentialBbl ?? 0) + open;
+    p.monthChokedBbl = (p.monthChokedBbl ?? 0) + choked;
+    p.monthShortBbl = (p.monthShortBbl ?? 0) + Math.max(0, open - choked - bbl);
+    p.monthHaulCents = (p.monthHaulCents ?? 0) + bbl * rate;
+  }
+  h.last = { needTeamDays: need, teams: h.teams, share, factor: nextFactor(factor, need, h.teams) };
+  h.teams = nextTeams(h.teams, need);
 }
 
 /** Month end. Oil: sold at the railhead, hauling and royalty paid, one entry each per well. */
@@ -995,16 +1065,20 @@ function settleMonth(ctx: Ctx, dayOf: number): void {
     const bbl = p.monthBbl;
     p.monthBbl = 0;
     p.months.push(bbl);
-    if (bbl <= 0) continue;
+    const haulCents = p.monthHaulCents ?? bbl * HAULING_CENTS;
+    const account = { month: month!, potentialBbl: p.monthPotentialBbl ?? bbl, chokedBbl: p.monthChokedBbl ?? 0, shortBbl: p.monthShortBbl ?? 0, soldBbl: bbl, grossCents: 0, haulCents, royaltyCents: 0 };
+    p.monthPotentialBbl = 0; p.monthChokedBbl = 0; p.monthShortBbl = 0; p.monthHaulCents = 0;
+    if (bbl <= 0) { p.lastMonth = account; continue; }
     const gross = bbl * oilPriceCents(dayOf);
     const ref = { wellId: p.wellId, surveyId: p.surveyId };
     receive(st.ledger, ctx.now, "production", `Oil sold at Beaumont, ${month}: ${bbl.toLocaleString("en-US")} bbl from the ${p.name}`, "oilSales", gross, ref);
-    pay(st.ledger, ctx.now, "production", `Hauling to the railhead, ${month}: ${bbl.toLocaleString("en-US")} bbl`, "hauling", bbl * HAULING_CENTS, ref);
+    pay(st.ledger, ctx.now, "production", `Hauling to the railhead, ${month}: ${bbl.toLocaleString("en-US")} bbl`, "hauling", haulCents, ref);
     const lease = st.leases.leases.find((l) => l.surveyId === p.surveyId);
     const owner = surveyById(p.surveyId)?.owner ?? "the owner";
     const royalty = Math.round(gross * (lease?.royalty ?? 1 / 8));
     pay(st.ledger, ctx.now, "production", `Royalty to ${owner}, ${month}: one-eighth`, "royalty", royalty, ref);
-    oilNet += gross - bbl * HAULING_CENTS - royalty;
+    p.lastMonth = { ...account, grossCents: gross, royaltyCents: royalty };
+    oilNet += gross - haulCents - royalty;
   }
   settleBank(ctx, month!, oilNet);
   // Beaumont's shipments from the field by other operators: public, monthly.
@@ -1357,6 +1431,24 @@ export const rig: System<Json> = {
       st.contract = { until: nextMidnight(ctx.now) + (CONTRACT_DAYS - 1) * MINUTES_PER_DAY };
       notice(ctx, `The rig is out on contract for ${CONTRACT_DAYS} days. The operator pays $${CONTRACT_PAY} when the job is done.`);
     },
+    "prod.choke"(ctx, c: Command) {
+      const st = S(ctx);
+      const p = c.payload as { wellId?: unknown; open?: unknown };
+      const well = st.production.producers.find((x) => x.wellId === p?.wellId);
+      if (!well) throw new CommandRejected("That is not one of the company's producing wells.");
+      const open = typeof p?.open === "number" ? p.open : NaN;
+      if (![0, 0.25, 0.5, 0.75, 1].includes(open)) throw new CommandRejected("A well is set open, three-quarters, half, a quarter, or shut in.");
+      const h = (st.haul ??= newHaulState());
+      if (h.contract) throw new CommandRejected(`The standing contract hauls up to ${h.contract.bblPerWellDay} bbl a day from each well until ${formatDay(h.contract.until)}. End it to set your own rates.`);
+      if (open === 1) delete h.choke[well.wellId]; else h.choke[well.wellId] = open;
+      notice(ctx, open === 0 ? `The ${well.name} is shut in. Its oil stays in the ground, where a neighbour's well on the same pool may draw it.` : open === 1 ? `The ${well.name} is opened up.` : `The ${well.name} is pinched in to ${open === 0.75 ? "three-quarters" : open === 0.5 ? "half" : "a quarter"} of what it will flow.`);
+    },
+    "haul.endContract"(ctx) {
+      const st = S(ctx);
+      if (!st.haul?.contract) throw new CommandRejected("There is no standing contract.");
+      st.haul.contract = null;
+      notice(ctx, "The standing teamster contract is ended. The field's teams now haul at the going rate.");
+    },
     "prod.cap"(ctx) {
       const st = S(ctx);
       const w = st.well;
@@ -1371,7 +1463,10 @@ export const rig: System<Json> = {
       st.production.producers.push({ wellId: w.id, name: w.name, surveyId: w.surveyId, x: w.x, y: w.y, since: ctx.now, firstDayBbl: 0, cumBbl: 0, monthBbl: 0, lastDayBbl: 0, waterCut: cut, months: [] });
       if (cut > 0) recordOf(st, w).wet++;
       if (cut > 0) report(ctx, "wet", `Water comes up with the oil: about ${cut > 0.5 ? "half" : "a third"} of what flows from the ${w.name} is water from sands above the pay that no casing shuts off.`, false);
-      notice(ctx, `The ${w.name} is capped. Teamsters will haul up to 150 barrels a day to the railhead.`);
+      const h = st.haul;
+      notice(ctx, h?.contract
+        ? `The ${w.name} is capped. Under the standing contract, teamsters haul up to ${h.contract.bblPerWellDay} barrels a day from it at ${h.contract.centsPerBbl}¢.`
+        : `The ${w.name} is capped. Its oil goes to the railhead by the field's teams, about ${Math.round(baseRateCents(w.x, w.y) * (h?.last.factor ?? 1))}¢ a barrel from here.`);
       if (st.outcome.firstOilAt === null) {
         st.outcome.firstOilAt = ctx.now;
         st.outcome.firstOilWell = w.name;

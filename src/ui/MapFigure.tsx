@@ -4,6 +4,7 @@ import { SURVEYS } from "../content/geography/surveys";
 import { JEFFERSON_1890, regionSizeKm } from "../content/geography/jefferson1890";
 import { drawManuscript, drawPrint, FIELD_SCALE, hitTest, toKm, type MapView, type Selection } from "../render/plate/map";
 import { drawLife } from "../render/plate/life";
+import { drawHaul } from "../render/plate/haul";
 import type { Pt } from "../render/plate/kit";
 import { devOverlay } from "./devHook";
 
@@ -117,6 +118,7 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
       const leased = s.ops.leases.leases.filter((l) => l.status === "active" && l.expiresAt > s.time).map((l) => l.surveyId);
       const rivalLeased = s.ops.rush.leases.filter((l) => l.until > s.time).map((l) => l.surveyId);
       drawManuscript(ctx, v, { knowledge: s.knowledge, print: s.print, selection: sel, draft: d, leased, rivalLeased });
+      drawHaul(ctx, v, { anim: (performance.now() - started) / 1000, producers: s.ops.production.producers, rivals: s.ops.rush.wells, haul: s.ops.haul });
       drawLife(ctx, v, { anim: (performance.now() - started) / 1000, gameTime: s.time, knowledge: s.knowledge, wells: s.ops.well ? [...s.ops.past, s.ops.well] : s.ops.past, producing: s.ops.production.producers.map((p) => p.wellId), rivals: s.ops.rush.wells });
       devOverlay()?.map(ctx, v, runtime.currentWorld.seed);
     };

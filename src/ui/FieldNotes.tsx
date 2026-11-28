@@ -1,8 +1,8 @@
 import type { GameRuntime, Snapshot } from "../app/runtime";
 import { formatDate } from "../app/runtime";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
-import { activeLease, askingTerms, BEDS_DAYS, bedLogs, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, MIN_LOGS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
-import { GroundReading, HoleAccount, RiseCase } from "./Ground";
+import { haulQuote, worthHauling, activeLease, askingTerms, BEDS_DAYS, bedLogs, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, MIN_LOGS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
+import { GroundReading, HoleAccount, RiseCase, riseOf } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
 
@@ -151,6 +151,84 @@ function flowWords(p: { lastDayBbl: number; firstDayBbl: number; since: number }
   return `${now}, down from ${p.firstDayBbl} when capped (${formatDate(p.since)})`;
 }
 
+const CHOKES: { open: number; label: string }[] = [{ open: 1, label: "Open" }, { open: 0.75, label: "¾" }, { open: 0.5, label: "½" }, { open: 0.25, label: "¼" }, { open: 0, label: "Shut in" }];
+const money = (cents: number) => "$" + Math.round(cents / 100).toLocaleString("en-US");
+const bbl = (n: number) => `${Math.round(n).toLocaleString("en-US")} bbl`;
+
+/**
+ * The company's producing wells (M10a): what each could make open, what it makes, why the rest is
+ * held back, what a barrel costs to haul, and last month's account with production, sales and
+ * money kept apart. A well's setting stands until changed: nothing here asks to be tended.
+ */
+function Producing({ runtime, snap }: { runtime: GameRuntime; snap: Snapshot }) {
+  const h = snap.ops.haul;
+  const contract = h?.contract ?? null;
+  return (
+    <div class="producing" data-testid="producing">
+      {contract ? (
+        <p class="haul-contract" data-testid="haul-contract">
+          A standing teamster contract hauls up to {contract.bblPerWellDay} bbl a day from each well at {contract.centsPerBbl}¢ a barrel, until {formatDate(contract.until)}. After that, the field's teams haul at the going rate.{" "}
+          <button type="button" class="link" onClick={() => runtime.command("haul.endContract", {})}>End it now</button>
+        </p>
+      ) : h ? (
+        <p class="haul-field" data-testid="haul-field">
+          The field's teams: about {Math.round(h.last.teams)} at work{h.last.share < 1 ? <>, <b>too few</b>: each well gets {Math.round(h.last.share * 100)}% of what it would send</> : ", enough for what the field sends"}{h.last.factor > 1.05 ? `; the rate stands ${Math.round((h.last.factor - 1) * 100)}% above the usual` : ""}.
+        </p>
+      ) : null}
+      {snap.ops.production.producers.map((p) => {
+        const setting = h?.choke[p.wellId] ?? 1;
+        const open = p.lastPotentialBbl;
+        const held = open !== undefined ? Math.max(0, open - p.lastDayBbl) : 0;
+        const m = p.lastMonth;
+        return (
+          <div class="well-account" key={p.wellId} data-testid="well-account">
+            <p>
+              <b>{p.name}</b> · {flowWords(p)}
+              {open !== undefined && held > 0 && <> · could make {bbl(open)} a day open: {setting === 0 ? "shut in by you" : setting < 1 ? "pinched in by you" : "held back for want of teams, or a rate not worth paying"}</>}
+              {p.lastRateCents !== undefined && <> · hauling {p.lastRateCents}¢ a barrel to the railhead</>}
+            </p>
+            <div class="chokes" role="radiogroup" aria-label={`How far the ${p.name} is open`}>
+              {CHOKES.map((c) => (
+                <button key={c.open} type="button" role="radio" aria-checked={setting === c.open} class="choke" disabled={!!contract} onClick={() => runtime.command("prod.choke", { wellId: p.wellId, open: c.open })}>{c.label}</button>
+              ))}
+            </div>
+            {m && (
+              <dl class="month-account" data-testid="month-account">
+                <div><dt>{m.month}: made</dt><dd>{bbl(m.soldBbl)}{m.potentialBbl > m.soldBbl ? ` of ${bbl(m.potentialBbl)} it could` : ""}</dd></div>
+                {m.chokedBbl > 0 && <div><dt>Held back by you</dt><dd>{bbl(m.chokedBbl)}</dd></div>}
+                {m.shortBbl > 0 && <div><dt>Held back by hauling</dt><dd>{bbl(m.shortBbl)}</dd></div>}
+                <div><dt>Sold at Beaumont</dt><dd>{bbl(m.soldBbl)} · {money(m.grossCents)}</dd></div>
+                <div><dt>Hauling</dt><dd>− {money(m.haulCents)}</dd></div>
+                <div><dt>Royalty</dt><dd>− {money(m.royaltyCents)}</dd></div>
+                <div class="net"><dt>Received</dt><dd>{money(m.grossCents - m.haulCents - m.royaltyCents)}</dd></div>
+              </dl>
+            )}
+            {!m && <p class="empty">{bbl(p.monthBbl)} hauled this month so far; the oil is sold and paid for at the month's end.</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * What getting oil to market would cost from here, before the company leases or drills: the road
+ * to the railroad, the rate a barrel at today's going rate, and whether the field's teams are short.
+ * Public facts only. The rate is the game's calibration, not a period figure (M10-PLAN §7b.2).
+ */
+function HaulQuote({ snap, surveyId }: { snap: Snapshot; surveyId: string }) {
+  const at = riseOf(snap, surveyId);
+  const q = haulQuote(at.x, at.y, snap.ops.haul);
+  const cents = Math.round(q.cents);
+  const price = snap.ops.oilPriceCents;
+  const worth = worthHauling(q.cents, price);
+  return (
+    <p class="haul-quote" data-testid="haul-quote">
+      <b>Getting oil to market:</b> from {at.named === "the survey" ? "here" : at.named}, about {q.miles.toFixed(1)} miles by road to the railroad; hauling about {cents}¢ a barrel at today's rate{q.short ? ", and the field's teams are short" : ""}. Crude fetches {price}¢ at the railhead this year{worth ? `, about ${Math.round(price * 7 / 8 - q.cents)}¢ a barrel after the royalty and hauling.` : ": hauling from here would cost more than the oil brings."}
+    </p>
+  );
+}
+
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The field's news: the latest of what Beaumont has heard, newest first. */
@@ -191,13 +269,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpen
     <>
       {task ? <p class="task" data-testid="task">{taskLine(task, snap)}</p> : null}
       {wellLine}
-      {producers.length > 0 && (
-        <div class="producing" data-testid="producing">
-          {producers.map((p) => (
-            <p key={p.wellId}><b>{p.name}</b> · {flowWords(p)} · {p.monthBbl.toLocaleString("en-US")} bbl hauled this month</p>
-          ))}
-        </div>
-      )}
+      {producers.length > 0 && <Producing runtime={runtime} snap={snap} />}
     </>
   );
 
@@ -235,6 +307,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpen
           <button type="button" class="button" data-testid="geologist" disabled={!!task || snap.ops.cash * 100 < FIELD_COSTS.geologistCents} onClick={act("fieldwork.consult", { surveyId: s.id, who: "geologist" })}>Send for a geologist<small>{days(CONSULT_DAYS.geologist)} · {cost(FIELD_COSTS.geologistCents)}, fee and fare</small></button>
         </div>
         <LeaseBlock runtime={runtime} snap={snap} surveyId={s.id} />
+        <HaulQuote snap={snap} surveyId={s.id} />
         <div class="acts">
           <button type="button" class="button button-drill" data-testid="stake" disabled={drilling || !leased || !snap.ops.bank.rigOwned || !!snap.ops.contract || !!snap.ops.outcome.ended || snap.ops.cash < COSTS.rigUp} onClick={onStake}>
             Stake a well here<small>{snap.ops.outcome.ended ? "the company is finished" : !snap.ops.bank.rigOwned ? "the company has no rig" : snap.ops.contract ? "the rig is out on contract" : drilling ? "one rig at a time" : !leased ? "lease the land first" : stakeNote()}</small>

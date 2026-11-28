@@ -10,6 +10,7 @@ import { emptyOutcome } from "./operations";
 import { emptyCrew } from "./company/crew";
 import { emptyLeaseBook, ROYALTY, termEnd, type LeaseBook } from "./company/leases";
 import { emptyProductionBook } from "./company/production";
+import { newHaulState, OLD_TERMS } from "./company/haul";
 import { RIG_BOOK, USED_RIG_PRICE } from "./company/bank";
 import { accountOf } from "./company/account";
 import type { OperationsState, Well } from "./operations";
@@ -238,7 +239,26 @@ export function v8ToV9(input: Record<string, unknown>): Record<string, unknown> 
   return world;
 }
 
-export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9 };
+/**
+ * v9 → v10: oil above ground (M10a). A field already producing keeps the teamsters' old terms as
+ * a standing contract (150 bbl a day per well at 20¢) for a year from the day it is loaded, or
+ * until the player ends it: while it stands, the field plays exactly as it did. A world with no
+ * well on its field carries no hauling at all (it is made with the first well).
+ */
+export function v9ToV10(input: Record<string, unknown>): Record<string, unknown> {
+  const world = structuredClone(input) as unknown as WorldState & Record<string, unknown>;
+  const ops = world.systems.operations as Record<string, unknown> | undefined;
+  if (!ops || ops.haul) return world;
+  const field = ops.field as { taps?: unknown[] } | undefined;
+  if (!field?.taps?.length) return world;
+  ops.haul = newHaulState({ bblPerWellDay: OLD_TERMS.bblPerWellDay, centsPerBbl: OLD_TERMS.centsPerBbl, until: world.time + OLD_TERMS.days * MINUTES_PER_DAY });
+  // The month's barrels so far were hauled on the old terms: their cost is carried into the new books.
+  const book = ops.production as { producers?: { monthBbl: number; monthHaulCents?: number }[] } | undefined;
+  for (const p of book?.producers ?? []) p.monthHaulCents ??= p.monthBbl * OLD_TERMS.centsPerBbl;
+  return world;
+}
+
+export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10 };
 
 /** Invariants a loaded world must hold beyond its shape. Returns a reason, or null. */
 export function worldProblem(world: WorldState): string | null {

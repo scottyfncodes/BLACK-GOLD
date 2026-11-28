@@ -91,4 +91,6 @@ describe("the field's golden run (M8)", () => {
 // Re-pinned for the first-hour stabilization: the driller's counsel words (in his notes, the lapse notice
 // and the stuck-tools message), the `unheeded` count
 // and a "no word from you" notice in the event log; play identical, by strip-probe.
-const GOLDEN_FIELD_HASH = "14b0783db32bdd";
+// Re-pinned on purpose for M10a: a new campaign's field hauls at the going rate (the teams shared
+// with the Rush, the rate by distance, no 150-bbl cap). The ten-year run has no oil and is unchanged.
+const GOLDEN_FIELD_HASH = "05447bdabd4cc3";
