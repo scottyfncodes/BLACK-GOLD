@@ -6,6 +6,11 @@ import type { FieldState } from "../../src/sim/hidden/reservoir";
 import { columnAt, generateGeology, isCharged } from "../../src/sim/geology/truth/model";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 import { printedMap } from "../../src/sim/surface/print";
+import { resolveRival } from "../../src/sim/hidden/rivals";
+import { emptyField, openTap } from "../../src/sim/hidden/reservoir";
+import { RIVAL_TAP_INTO_PAY_FT } from "../../src/sim/systems/rig";
+import { rockAt } from "../../src/sim/geology/truth/model";
+import { ftToM } from "../../src/sim/math/units";
 
 /**
  * M8b, the Rush: only a public strike brings other operators; they decide from public facts;
@@ -77,6 +82,29 @@ describe("the Rush", () => {
     // Rival oil wells are open on the field's tanks, alongside the company's, and no tank gives more than it held.
     expect(field(w).taps.length).toBe(before + r.wells.filter((x) => x.status === "oil").length);
     for (const t of Object.values(field(w).tanks)) expect(t.drawnBbl).toBeLessThanOrEqual(t.originalBbl);
+  });
+
+  it("opens a rival oil well on the trap it found, never on a tank of its own (the phantom-tank fix)", () => {
+    // Before the fix, about half of rival oil wells were opened at the rounded top of the pay, missed
+    // the trap and got a private 63,000-bbl tank the geology does not hold.
+    let wells = 0;
+    for (let i = 0; i < 6; i++) {
+      const seed = (0xa0000 + i * 7919).toString(16).padStart(16, "0");
+      const g = generateGeology(seed);
+      for (const s of SURVEYS) {
+        const x = s.poly.reduce((a, p) => a + p[0], 0) / s.poly.length, y = s.poly.reduce((a, p) => a + p[1], 0) / s.poly.length;
+        const out = resolveRival(seed, x, y, 1, 1, 0);
+        if (out.result !== "oil") continue;
+        wells++;
+        const f = emptyField();
+        const tap = openTap(f, seed, "rv-1", x, y, out.depthFt + RIVAL_TAP_INTO_PAY_FT);
+        const trap = rockAt(g, x, y, ftToM(out.depthFt + RIVAL_TAP_INTO_PAY_FT)).trap;
+        expect(trap).toBeDefined();
+        // The same tank a company well opened deep in the same pay would draw.
+        expect(tap.tank).toBe(openTap(emptyField(), seed, "ours-1", x, y, out.depthFt + 20).tank);
+      }
+    }
+    expect(wells).toBeGreaterThan(0);
   });
 
   it("keeps a rival well's outcome hidden until it is done", () => {
