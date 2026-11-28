@@ -64,7 +64,7 @@ export default tseslint.config(
   },
   {
     // The company's readings of the ground (M7, M9a) are built from its evidence only.
-    files: ["src/sim/knowledge/reading.ts", "src/sim/knowledge/rises.ts"],
+    files: ["src/sim/knowledge/reading.ts", "src/sim/knowledge/rises.ts", "src/sim/knowledge/beds.ts"],
     rules: {
       "no-restricted-imports": [
         "error",

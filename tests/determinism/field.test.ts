@@ -83,4 +83,7 @@ describe("the field's golden run (M8)", () => {
 // words); with those left out the run hashes identically before and after.
 // M9a.1 moved it from "092bce47fa186b" by the recorded geology version alone (2, patchy open
 // caprock): this run's holes meet no caprock that changed, and with the version set back the run hashes as before.
-const GOLDEN_FIELD_HASH = "0ed7bbd0795103";
+// M9b re-pinned it from "0ed7bbd0795103", on purpose: new worlds are made with geology version 3
+// (the Willis sand lies higher or lower from place to place), so the field's holes meet the beds
+// at other depths. That a version 2 world plays as before is pinned in determinism.test.ts.
+const GOLDEN_FIELD_HASH = "16b3191b13e13e";

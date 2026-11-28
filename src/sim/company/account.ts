@@ -4,6 +4,7 @@
  */
 import type { AccountEvidence, SampleEvidence } from "../knowledge/types";
 import { readSpot } from "../knowledge/reading";
+import { sandUnderGravel } from "../knowledge/beds";
 import { accruedCents, type OperationsState, type Well } from "../operations";
 
 /** What this hole has cost: every payment the books charge to it, and today's rig time not yet entered. */
@@ -39,6 +40,8 @@ export function accountOf(st: OperationsState, w: Well, result: AccountEvidence[
   const gyp = [...own].reverse().find((s) => s.gypsum && (!rock || s.baseFt <= rock.topFt + rock.withinFt));
   const sheen = [...own].reverse().find((s) => s.sheen);
   const deepest = Math.round(w.depthFt);
+  // The first water sand under the gravel, where the bailer first brought it up: the bed the geologist reads the lie of the country by.
+  const sandFt = sandUnderGravel(own);
   const proved: string[] = [], suggests: string[] = [], unknown: string[] = [];
   if (result === "dry") proved.push(`No oil or gas came into the hole from the surface to ${ftw(deepest)} ft.`);
   else proved.push(`${result === "oil" ? "Oil" : "Gas"} at ${ftw(deepest)} ft.`);
@@ -61,6 +64,6 @@ export function accountOf(st: OperationsState, w: Well, result: AccountEvidence[
   else if (saltFt === null) unknown.push(`What lies below ${ftw(deepest)} ft.`);
   if (!rock) unknown.push("Whether there is rock under this spot at all.");
   unknown.push(rockDry ? "Whether the flanks of the rise, off the rock, hold oil in their sands." : "Whether the rest of the rise holds oil: its crest, its flanks.");
-  return { kind: "account", provenance: "observed", wellId: w.id, name: w.name, surveyId: w.surveyId, x: w.x, y: w.y, result, deepestFt: deepest, rock, rockDry, saltFt, shows, gypsumFt: gyp ? gyp.baseFt : null, sheenFt: sheen ? sheen.baseFt : null, costCents: wellSpent(st, w), ...(ending ? { ending } : {}), proved, suggests, unknown };
+  return { kind: "account", provenance: "observed", wellId: w.id, name: w.name, surveyId: w.surveyId, x: w.x, y: w.y, result, deepestFt: deepest, rock, rockDry, saltFt, shows, gypsumFt: gyp ? gyp.baseFt : null, sheenFt: sheen ? sheen.baseFt : null, costCents: wellSpent(st, w), ...(ending ? { ending } : {}), sandFt, proved, suggests, unknown };
 }
 

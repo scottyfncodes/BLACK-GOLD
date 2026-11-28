@@ -1508,6 +1508,47 @@ Guardrails:
   Offsets on caprock fields now meet water patches too. They remain the strongest strategy after a strike.
 - **Golden runs:** both re-pinned by the recorded version alone. With it set back to 1, both runs hash exactly as before.
 
+**M9b, the lie of the beds (as built, geology version 3)**
+
+*The question.* 52 charged structures with oil in reach in 240 worlds show nothing at the surface. Could a period-appropriate reading of well logs find some of them? Geophysics (torsion balance, seismic) is a 1920s technology and stays out.
+
+*What was built.*
+- **Geology version 3, new campaigns only.** The first water sand under the gravel (the Willis) lies up to 18 m higher or lower from place to place, gently, over miles, as it was laid down. Domes still lift it far more over their crests (125–193 ft over a buried crest). A saved campaign keeps its ground: a version 2 world runs the ten-year golden script to M9a.1's exact hash (a regression test), setting aside only the new field below.
+- **The bed in each log.** Every hole's account now records where the bailer first brought up sand under the gravel. Settlers' and other operators' drillers' logs give it as told.
+- **The geologist reads the logs.** A new errand: "Have a geologist read the logs", $10 and 8 days, from the field notes' new *The logs* block. From every log the company holds that reaches the sand, he fits how the sand lies across the country, setting aside the logs that stand far above it so they do not tilt the fit. He then names the logs where it stands at least 50 ft above that lie, as a reading in his words: "Something may have lifted the beds there, as a buried rise does over its whole breadth; or the log is out, or the sand was laid down higher there. Only a hole will say." He needs at least five logs. `sim/knowledge/beds.ts` is built from evidence only and lint-sealed from truth.
+- **The case for a rise.** A high near a known rise joins that rise's case. Otherwise, alone or with other highs near it, it stands as "the high sand near Gilbert's well": a possible buried rise, placed toward where the sand stands highest. Its case says the crest "may lie a mile or more from the well, and the logs do not say which way". No marker, no coordinates, no promise.
+
+*Choosing the threshold.* Measured on the settlers' logs of 120 worlds against the ground (`tools/analysis/m9b-probe.harness.ts`):
+
+| Threshold | Highs | On no structure | On a structure with no surface sign | Hidden charged structures named (of 35) |
+|---|---|---|---|---|
+| 30 ft | 228 | 11% | 28 | 4 |
+| 50 ft | 110 | 5% | 13 | 4 |
+| 80 ft | 32 | 3% | 4 | 1 |
+
+At any threshold, the settlers' logs alone reveal few buried structures. A deep crest lifts the shallow beds only about 60 ft at a typical well; the wells are few (9–12) and fall where they fall; and a settler's memory can be about 30 ft out. That is the physical truth of the method, not a tuning.
+
+*Measured in play* (the M9 harness, same worlds; the "beds" strategy is the reader who also asks every settler and has the logs read once a year):
+
+| | Reader A | Reader with the logs A | Reader B | With the logs B |
+|---|---|---|---|---|
+| New fields | 30 | 30 | 4 | 4 |
+| Capital (paired, with the logs against without) | | −$81 (CI −$669 to $446) | | +$212 |
+
+- **Possible buried rises at five years:** 0.3 a world in A, 0.2 in B.
+  - 77–88% lie on a structure (truth), but mostly on structures already visible.
+  - Five in A lie on structures with no surface sign.
+  - 13–17% lie on a structure with oil in reach; 12–23% on no structure at all.
+- **The crest** lies a median 1.6–1.8 km from the spot named.
+- **Drilled:** 4 holes on them, 1 oil.
+
+*Findings.*
+- **Credible opportunities: few, and not speculation either.** M9b creates few new credible drilling opportunities, and it does not generate speculative activity (four holes in 95 worlds).
+- **Value is interpretive.** It confirms the structure under known rises, adds the company's own dry holes to the record of the country, and now and then raises a buried possibility worth a thought. Economically it is neutral.
+- **This is the clearest evidence so far of diminishing returns from further geological refinement in Era I** (see `docs/ROADMAP.md`).
+- **A small defect fixed on the way:** when play stopped for an interrupt (a hole ending), the events of that same minute, such as the hole's account, waited until the clock moved again, so the case for a rise could show "no hole yet" just after one ended. The engine now finishes the minute before it stops. Those events would run before any command at that minute anyway, so the world evolves exactly as before (an engine test proves it). M7 re-run: every campaign has the same survival, oil, production and capital.
+- **Regressions, on geology version 3 against version 2 (M7):** first production disciplined 41 (was 39), informed 28 (30), blind 6 (5), omniscient 122 (122). No capital difference is significant. M8 quick offsets +$4,599 (was +$4,757). The ground shifts from world to world, not systematically.
+
 ## 9. Open decisions
 
 Decisions taken so far are marked. Where a decision is still open, its default is noted and work proceeds on the default unless you say otherwise.
@@ -1551,7 +1592,9 @@ Decisions taken so far are marked. Where a decision is still open, its default i
     - M9a.1, decided and built (§8):
       - patchy open caprock, about 13% water, in geology version 2, for new campaigns only;
       - flank spots read as off the rock.
-    - Next, M9b, proposed and awaiting review: the geologist reading the lie of the beds from logs, with natural variation in bed thickness. Shallow test holes are deferred.
+    - M9b, built (§8): the lie of the beds in geology version 3, for new campaigns only. Shallow test holes remain deferred.
+      - Measured effect: few credible new opportunities, no speculative surge; economically neutral.
+    - Next, proposed in `docs/ROADMAP.md` and awaiting review: the transition from First Oil to Industrial Expansion.
     - Provisional for M9 planning, not built:
       - $900 used and $1,500 new rigs, with a meaningful difference between them;
       - at most three rigs;

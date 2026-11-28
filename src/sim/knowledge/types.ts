@@ -144,6 +144,8 @@ export interface AccountEvidence extends Base {
   costCents: number;
   /** How the hole ended, in the words it was recorded in (absent in accounts written before M9a). */
   ending?: string;
+  /** Where the bailer first brought up water sand under the gravel (ft; absent before M9b, or if not reached). */
+  sandFt?: number | null;
   /** Plain statements: what the hole proved, what the company may make of it, and what it leaves unknown. */
   proved: string[];
   suggests: string[];
@@ -172,7 +174,38 @@ export interface NewsEvidence extends Base {
   text: string;
 }
 
-export type Evidence = SignEvidence | WalkEvidence | WellRecordEvidence | OpinionEvidence | SampleEvidence | ReadingEvidence | AccountEvidence | NewsEvidence;
+/** A log in which the bed the geologist reads by was found: where, how deep, and whose log it is. */
+export interface BedLog {
+  wellId: string;
+  name: string;
+  x: number;
+  y: number;
+  /** Depth (ft) to the first water sand under the gravel, as logged or told. */
+  sandFt: number;
+  from: "own" | "told";
+}
+
+/**
+ * The geologist's reading of the lie of the beds (M9b): from every log the company holds that
+ * reaches the first water sand under the gravel, he works out how that sand lies across the
+ * country, and names the logs where it stands well above that lie. An opinion from logs that are
+ * themselves imperfect: a high may be a buried rise lifting the beds, a man's poor memory, or the
+ * sand simply laid down higher there.
+ */
+export interface BedsEvidence extends Base {
+  kind: "beds";
+  provenance: "opinion";
+  from: "geologist";
+  /** How many logs he could read the sand in. */
+  logs: number;
+  /** How the sand lies across the country, in words ("dips about 30 ft a mile to the south"), or null if too few logs. */
+  lie: string | null;
+  /** Logs where the sand stands well above the lie: where he found it, and where the lie puts it. */
+  highs: (BedLog & { lieFt: number })[];
+  text: string;
+}
+
+export type Evidence = SignEvidence | WalkEvidence | WellRecordEvidence | OpinionEvidence | SampleEvidence | ReadingEvidence | AccountEvidence | NewsEvidence | BedsEvidence;
 
 export interface SectionLine {
   id: string;
@@ -211,4 +244,5 @@ export interface KnowledgeState {
 export type FieldTask =
   | { kind: "walk"; surveyId: string; until: GameTime }
   | { kind: "inquire"; wellId: string; until: GameTime }
-  | { kind: "consult"; surveyId: string; who: "geologist" | "gossip"; until: GameTime };
+  | { kind: "consult"; surveyId: string; who: "geologist" | "gossip"; until: GameTime }
+  | { kind: "beds"; until: GameTime };

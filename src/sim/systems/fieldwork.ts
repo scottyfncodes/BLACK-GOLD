@@ -17,6 +17,7 @@ import type { AccountEvidence, Evidence, FieldTask, KnowledgeState, NewsEvidence
 import { columnAt } from "../geology/truth/model";
 import { ftToM } from "../math/units";
 import { SAME_RISE_KM } from "../knowledge/reading";
+import { bedsText, readBeds } from "../knowledge/beds";
 import { printedMap } from "../surface/print";
 
 type Ctx = SystemContext<Json>;
@@ -33,6 +34,8 @@ function returnTime(now: number, days: number): number {
 
 export const WALK_DAYS = (acres: number) => (acres < 450 ? 1 : acres < 800 ? 2 : 3);
 export const CONSULT_DAYS = { gossip: 1, geologist: 6 } as const;
+/** Reading the logs: his journey and a week over the logs. */
+export const BEDS_DAYS = 8;
 export const INQUIRE_DAYS = 1;
 
 /**
@@ -52,6 +55,7 @@ export function errandCost(task: FieldTask, acres = 0): { cents: number; memo: s
     return { cents: d * FIELD_COSTS.walkDayCents, memo: `Field party walking the ${name} survey, ${d} day${d > 1 ? "s" : ""}` };
   }
   if (task.kind === "inquire") return { cents: FIELD_COSTS.inquireCents, memo: "A day's ride to ask a settler about his well, and a gift for his time" };
+  if (task.kind === "beds") return { cents: FIELD_COSTS.geologistCents, memo: "A consulting geologist from Austin, to read the company's logs: his fee and his fare" };
   return task.who === "geologist"
     ? { cents: FIELD_COSTS.geologistCents, memo: "A consulting geologist from Austin: his fee and his fare" }
     : { cents: FIELD_COSTS.gossipCents, memo: "Asking around Beaumont: drinks and a day" };
@@ -318,6 +322,7 @@ export const fieldwork: System<Json> = {
       let message: string;
       if (task.kind === "walk") message = walk(ctx, task.surveyId);
       else if (task.kind === "inquire") message = inquire(ctx, task.wellId);
+      else if (task.kind === "beds") message = beds(ctx);
       else message = consult(ctx, task.surveyId, task.who);
       const { day, month } = toCalendar(ctx.now);
       ctx.emit({ type: "fieldwork.report", severity: "notice", interrupt: true, data: { message, day, month } });
@@ -344,6 +349,11 @@ export const fieldwork: System<Json> = {
       if (!survey || (p.who !== "geologist" && p.who !== "gossip")) throw new CommandRejected("Consult whom, about which survey?");
       startTask(ctx, { kind: "consult", surveyId: survey.id, who: p.who, until: returnTime(ctx.now, CONSULT_DAYS[p.who]) });
     },
+    /** Send for the geologist to read the lie of the beds in every log the company holds (M9b). */
+    "fieldwork.beds"(ctx) {
+      busy(ctx);
+      startTask(ctx, { kind: "beds", until: returnTime(ctx.now, BEDS_DAYS) });
+    },
     "interp.section.add"(ctx, c: Command) {
       const p = c.payload as { a?: unknown; b?: unknown };
       const a = pt(p?.a), b = pt(p?.b);
@@ -369,6 +379,16 @@ export const fieldwork: System<Json> = {
     },
   },
 };
+
+/**
+ * The geologist reads the logs the company holds, as they stand on the day he finishes: an opinion
+ * from evidence alone (sim/knowledge/beds.ts), kept with the date he gave it.
+ */
+function beds(ctx: Ctx): string {
+  const r = readBeds(S(ctx).evidence);
+  record(ctx, { kind: "beds", provenance: "opinion", from: "geologist", logs: r.logs, lie: r.lie, highs: r.highs, text: bedsText(r) });
+  return r.lie ? `The geologist has read ${r.logs} logs: ${r.highs.length ? `the sand stands high in ${r.highs.length === 1 ? "one" : r.highs.length}` : "no log stands well above the lie"}.` : "The geologist could not judge the lie of the beds from so few logs.";
+}
 
 /** Exposed for the UI's labels only (no truth): where a point falls among the surveys. */
 export { surveyAt };
