@@ -10,7 +10,7 @@
  */
 import { SURVEYS, insidePoly } from "../../content/geography/surveys";
 import type { PrintedMap } from "../surface/print";
-import type { AccountEvidence, Evidence, NewsEvidence, ReadingEvidence, SignEvidence, WellRecordEvidence } from "./types";
+import type { AccountEvidence, BedLog, BedsEvidence, Evidence, NewsEvidence, ReadingEvidence, SignEvidence, WellRecordEvidence } from "./types";
 import { readSpot } from "./reading";
 
 /** Holes this far (km) from a rise's crest are counted as its own (the nearest rise takes a hole). */
@@ -66,7 +66,10 @@ export interface Rise {
   x: number;
   y: number;
   reliefFt: number | null;
-  from: "printed" | "walked" | "signs";
+  /** Printed on the county map, noticed walking, marked only by signs, or (M9b) only by high beds in the logs. */
+  from: "printed" | "walked" | "signs" | "beds";
+  /** Logs near it where the geologist found the sand under the gravel standing high (M9b), and when he said so. */
+  beds?: { highs: (BedLog & { lieFt: number })[]; t: number };
   surveyId: string | null;
   holes: RiseHole[];
   /** The hole that went through the rock under the crest, and what the rock was. */
@@ -142,6 +145,26 @@ function knownRises(evidence: readonly Evidence[], print: PrintedMap): Omit<Rise
     if (out.some((r) => dist(r, g) < RISE_SIGNS_KM)) continue;
     const s = surveyAt(g.x, g.y);
     out.push({ id: `signs-${g.id}`, name: `the ${SIGN_WORDS[g.sign]} on the ${s?.name ?? "open"} survey`, x: g.x, y: g.y, reliefFt: null, from: "signs", surveyId: s?.id ?? null });
+  }
+  // The geologist's latest reading of the logs: each high joins a rise already known near it, or,
+  // with any other highs near it, stands as a possible buried rise of its own (M9b).
+  const reading = [...evidence].reverse().find((e): e is BedsEvidence => e.kind === "beds");
+  if (reading) {
+    const groups: (BedLog & { lieFt: number })[][] = [];
+    for (const h of reading.highs) {
+      const known = out.find((r) => dist(r, h) < RISE_SIGNS_KM);
+      if (known) { known.beds = { highs: [...(known.beds?.highs ?? []), h], t: reading.t }; continue; }
+      const g = groups.find((g) => g.some((o) => dist(o, h) < RISE_SIGNS_KM));
+      if (g) g.push(h); else groups.push([h]);
+    }
+    for (const g of groups) {
+      // Where the sand stands highest counts most: the rise, if there is one, is likelier that way.
+      const w = g.map((h) => Math.max(1, h.lieFt - h.sandFt)), sw = w.reduce((a, b) => a + b, 0);
+      const x = g.reduce((a, h, i) => a + h.x * w[i]!, 0) / sw, y = g.reduce((a, h, i) => a + h.y * w[i]!, 0) / sw;
+      const top = [...g].sort((a, b) => (a.sandFt - a.lieFt) - (b.sandFt - b.lieFt))[0]!;
+      const s = surveyAt(x, y);
+      out.push({ id: `beds-${top.wellId}`, name: `the high sand near ${top.name}`, x, y, reliefFt: null, from: "beds", surveyId: s?.id ?? null, beds: { highs: g, t: reading.t } });
+    }
   }
   return out;
 }
@@ -220,7 +243,8 @@ function caseOf(r: Omit<Rise, "holes" | "crest" | "edge" | "status" | "seen" | "
   const seen: string[] = [], read: string[] = [], open: string[] = [];
   const tests = holes.filter((h) => !h.waterWell);
   // What has been seen: the rise itself, its signs, and every hole about it as it was logged or told.
-  seen.push(r.from === "printed" ? `${cap(r.name)} is on the county map, a rise of about ${r.reliefFt} ft.` : r.from === "walked" ? `A low rise${r.reliefFt ? ` of about ${r.reliefFt} ft` : ""}, noticed walking the ground; it is not on the county map.` : `Signs with no rise near them: nothing on the county map.`);
+  seen.push(r.from === "printed" ? `${cap(r.name)} is on the county map, a rise of about ${r.reliefFt} ft.` : r.from === "walked" ? `A low rise${r.reliefFt ? ` of about ${r.reliefFt} ft` : ""}, noticed walking the ground; it is not on the county map.` : r.from === "beds" ? "Nothing to the eye, and nothing on the county map: only the logs." : `Signs with no rise near them: nothing on the county map.`);
+  for (const h of r.beds?.highs ?? []) seen.push(`In ${h.name} (${h.from === "own" ? "our log" : "as it was told"}) the sand under the gravel came at ${ft(h.sandFt)} ft, where the geologist's lie of the other logs puts it near ${ft(h.lieFt)} ft.`);
   for (const s of signs) seen.push(`${cap(SIGN_WORDS[s.sign]!)} (${s.strength}), ${yards(dist(s, r))} from the crest.`);
   for (const h of holes) seen.push(holeWords(h));
   if (r.surveyId && timesWalked > 0) seen.push(`Its survey has been walked ${timesWalked === 1 ? "once" : timesWalked === 2 ? "twice" : `${timesWalked} times`}.`);
@@ -249,6 +273,15 @@ function caseOf(r: Omit<Rise, "holes" | "crest" | "edge" | "status" | "seen" | "
     const against = [...signs.filter((s) => s.sign === "gasSeep" || s.sign === "paraffinDirt").map((s) => SIGN_WORDS[s.sign]), ...(flankShow ? [`what the ${flankShow.name} brought up`] : []), ...holes.filter((h) => h.result === "oil" && h !== crest.hole).map((h) => `oil in the ${h.name}`)];
     if (against.length) read.push(`Against that: ${against.join(", ")}. Signs and the crest hole do not agree; one of them misleads.`);
   }
+  // High beds: a reading of a reading. Kept with what else they may mean.
+  const highs = r.beds?.highs ?? [];
+  if (highs.length) {
+    const told = highs.some((h) => h.from === "told");
+    const why = `${told ? "or a log is out (a man's memory of a well dug years ago can be fifty feet wrong)" : "or the bailer's interval misled"}, or the sand was simply laid down higher there`;
+    read.push(r.from === "beds"
+      ? `The sand stands high ${highs.length > 1 ? `in ${highs.length} logs near here` : `in ${highs[0]!.name}`}. Something may have lifted the beds, as a buried rise lifts them over its whole breadth; ${why}. If a rise is buried here, its crest may lie a mile or more from ${highs.length > 1 ? "these wells" : "the well"}, and the logs do not say which way.`
+      : `The geologist finds the sand standing high near this rise too (${highs.map((h) => h.name).join(", ")}): the beds may be lifted over it, ${why}.`);
+  }
   const oil = holes.filter((h) => h.result === "oil");
   if (oil.length) read.push(`There is oil on this rise (${oil.map((h) => `the ${h.name}`).join(", ")}). Where else on it, only holes will show.`);
   if (geologist?.verdict === "range" && geologist.rockFt && !holes.some((h) => h.rockFt !== null)) read.push(`The geologist put the rock at ${ft(geologist.rockFt[0])} to ${ft(geologist.rockFt[1] ?? geologist.rockFt[0])} ft, from the lie of the land: a guess, not a log.`);
@@ -260,7 +293,8 @@ function caseOf(r: Omit<Rise, "holes" | "crest" | "edge" | "status" | "seen" | "
   if (!crest && holes.some((h) => h.rockFt !== null) && !oil.length) open.push("What the rock holds under the crest: no hole has gone through it to the salt.");
   for (const h of tests.filter((h) => h.test === "short" || h.test === "inRock")) open.push(`What lies below ${ft(h.deepestFt)} ft at the ${h.name}.`);
   if (crest?.rock === "open" && !oil.length) open.push("Whether the flanks hold oil, though the crest tells against it.");
-  if (r.from !== "printed" && !tests.length) open.push("How large the rise is: only the walking has shown it.");
+  if (r.from === "walked" && !tests.length) open.push("How large the rise is: only the walking has shown it.");
+  if (r.from === "beds" && !tests.length) open.push(highs.length > 1 ? "Whether anything is buried here at all, and where its crest would be." : "Whether anything is buried here at all, and which way from the well its crest would lie: one log cannot say.");
   if (!open.length) open.push("What the rest of the rise holds: a hole proves only the ground it went through.");
   return { seen, read, open };
 }

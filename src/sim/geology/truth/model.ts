@@ -18,15 +18,20 @@ import { SURVEYS } from "../../../content/geography/surveys";
  *  1: the ground as built to M9a.
  *  2: open caprock is patchy (M9a.1): on a charged dome, oil stands in the better-connected parts
  *     of open caprock and sulphur water in the rest, so one dry crest hole in open rock can miss it.
+ *  3: the shallow beds vary (M9b): the first water sand under the gravel (the Willis) lies a little
+ *     higher or lower from place to place, gently, over miles, as sands were laid down; domes still
+ *     lift it far more over their crests.
  */
-export const GEOLOGY_VERSION = 2;
-export const GEOLOGY_VERSIONS: readonly number[] = [1, 2];
+export const GEOLOGY_VERSION = 3;
+export const GEOLOGY_VERSIONS: readonly number[] = [1, 2, 3];
 /** Which version of the ground each world (by seed) was made with; new worlds take GEOLOGY_VERSION. */
 const versions = new Map<Seed, number>();
 export function useGeologyVersion(seed: Seed, version: number): void {
   if (!GEOLOGY_VERSIONS.includes(version)) throw new Error(`Unknown geology version ${version}`);
   versions.set(seed, version);
 }
+/** How far (m) the top of the Willis sand lies above or below its regional lie, as it was laid down (version 3 on). */
+export const BED_VARIATION_M = 18;
 /** Below this, open caprock on a charged dome stands full of sulphur water instead of oil (about 13% of it). */
 export const CAP_WATER = 0.25;
 
@@ -173,6 +178,8 @@ function regionalTop(i: number, x: number, y: number): number {
 export function formationTop(t: GeologyTruth, i: number, x: number, y: number): number {
   if (i === 0) return 0;
   let top = regionalTop(i, x, y);
+  // The Willis sand was laid down unevenly: its top rises and falls gently over miles (version 3 on).
+  if (t.version >= 3 && STACK[i]!.id === "willis") top += (smooth(t.seed, x / 4 + 311, y / 4 + 577) - 0.5) * 2 * BED_VARIATION_M;
   for (const d of t.domes) {
     const r = Math.hypot(x - d.x, y - d.y);
     if (r > d.upliftR * 2.5) continue;

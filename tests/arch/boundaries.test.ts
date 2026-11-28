@@ -39,7 +39,7 @@ describe("architecture boundaries", () => {
   });
 
   it("the company's readings of the ground are built from its evidence: no truth and nothing hidden", async () => {
-    for (const path of ["src/sim/knowledge/rises.ts", "src/sim/knowledge/reading.ts"]) for (const target of ["../geology/truth/model", "../hidden/reservoir"]) {
+    for (const path of ["src/sim/knowledge/rises.ts", "src/sim/knowledge/reading.ts", "src/sim/knowledge/beds.ts"]) for (const target of ["../geology/truth/model", "../hidden/reservoir"]) {
       const errors = await lintAs(path, `import { x } from "${target}";\nexport const y = x;\n`);
       expect(errors.join("\n"), `${path} → ${target}`).toMatch(/evidence only/);
     }

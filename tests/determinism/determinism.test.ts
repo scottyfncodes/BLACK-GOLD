@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMPAIGN_START, createEngine, fromCalendar, GAME_SYSTEMS, hashState, type Command, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, createEngine, fromCalendar, GAME_SYSTEMS, GEOLOGY_VERSION, hashState, useGeologyVersion, type Command, type WorldState } from "../../src/sim";
 import { createSave, decodeSave, encodeSave } from "../../src/app/save/format";
 import { gunzip, gzip } from "../../src/app/save/gzip";
 import { commandScript, stressSystem } from "../fixtures/stress-system";
@@ -32,9 +32,12 @@ const game: Command[] = [
 ].map(([d, type, payload]) => ({ t: CAMPAIGN_START + (d as number) * DAY + 7 * 60, actor: "player", type: type as string, payload: payload as Command["payload"] }));
 const script = [...commandScript(CAMPAIGN_START, 10), ...game].sort((a, b) => a.t - b.t);
 
-function run(until: number): WorldState {
+function run(until: number, geology?: number): WorldState {
   const w = engine.createWorld(SEED, CAMPAIGN_START);
+  // A world made with an earlier version of the ground, as a saved campaign would be.
+  if (geology !== undefined) { (w.systems.geology as { version: number }).version = geology; useGeologyVersion(SEED, geology); }
   engine.advance(w, until, { commands: script.filter((c) => c.t <= until) });
+  if (geology !== undefined) useGeologyVersion(SEED, GEOLOGY_VERSION);
   return w;
 }
 
@@ -54,6 +57,14 @@ describe("determinism", () => {
     expect((w.systems.operations as { ledger: { entries: { category: string }[] } }).ledger.entries.filter((e) => e.category === "fieldwork").length).toBe(5);
     // If this changes, simulation behaviour changed. Update it only on purpose.
     expect(hashState(w)).toBe(GOLDEN_TEN_YEAR_HASH);
+  });
+
+  it("a campaign made with the previous ground (version 2) plays exactly as it did before M9b", () => {
+    // M9a.1's pin for this run. M9b adds one field to a hole's account (where the bailer first met
+    // the sand under the gravel); set it aside and nothing else may differ.
+    const w = run(TEN_YEARS, 2);
+    for (const e of [...(w.systems.knowledge as { evidence: Record<string, unknown>[] }).evidence, ...(w.systems.operations as { notebook: Record<string, unknown>[] }).notebook]) if (e.kind === "account") delete e.sandFt;
+    expect(hashState(w)).toBe("0c58a5746c48f3");
   });
 
   it("is reproducible run to run", () => {
@@ -125,4 +136,7 @@ describe("performance", () => {
 // text and the log's messages left out, the run hashes identically before and after.
 // M9a.1 (new worlds are made with geology version 2: patchy open caprock) moved it from
 // "0ea010e892dcc2" by the recorded version alone: with it set back to 1 the run hashes as before.
-const GOLDEN_TEN_YEAR_HASH = "0c58a5746c48f3";
+// M9b re-pinned it from "0c58a5746c48f3", on purpose: new worlds are made with geology version 3,
+// in which the Willis sand lies higher or lower from place to place, so this run's hole meets the
+// beds at other depths. The run on version 2 still hashes to the old pin (the test below).
+const GOLDEN_TEN_YEAR_HASH = "14a234272fcdfa";

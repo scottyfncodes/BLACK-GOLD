@@ -1725,6 +1725,28 @@ table.book tr.nocash td {
   font-style: italic;
   color: var(--ink-soft);
 }
+/* The logs and the geologist's reading of how the beds lie (M9b). */
+.logs {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 3px dashed var(--accent);
+  background: rgba(20, 14, 10, 0.03);
+}
+.logs h3 {
+  margin-top: 0 !important;
+}
+.logs p {
+  font-size: 14.5px;
+}
+.logs .reading-line {
+  font-style: italic;
+  color: var(--accent);
+}
+.logs .reading-line small {
+  display: block;
+  font-style: italic;
+  color: var(--ink-soft);
+}
 .lease-theirs {
   border-style: dashed;
   border-color: var(--ink-soft);

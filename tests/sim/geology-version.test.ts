@@ -28,11 +28,11 @@ function capTop(seed: string, version: number) {
 }
 
 describe("the ground's version", () => {
-  it("new worlds are made with this build's geology, version 2", () => {
-    expect(GEOLOGY_VERSION).toBe(2);
+  it("new worlds are made with this build's geology, version 3", () => {
+    expect(GEOLOGY_VERSION).toBe(3);
     const w = gameEngine.createWorld(seeds()[0] as never, CAMPAIGN_START);
-    expect((w.systems.geology as { version: number }).version).toBe(2);
-    expect(generateGeology(w.seed).version).toBe(2);
+    expect((w.systems.geology as { version: number }).version).toBe(3);
+    expect(generateGeology(w.seed).version).toBe(3);
   });
 
   it("version 2: open caprock on a charged dome is patchy, about one part in eight water; version 1 is not", () => {

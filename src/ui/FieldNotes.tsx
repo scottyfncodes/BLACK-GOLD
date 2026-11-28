@@ -1,7 +1,7 @@
 import type { GameRuntime, Snapshot } from "../app/runtime";
 import { formatDate } from "../app/runtime";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
-import { activeLease, askingTerms, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
+import { activeLease, askingTerms, BEDS_DAYS, bedLogs, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, MIN_LOGS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
 import { GroundReading, HoleAccount, RiseCase } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
@@ -25,6 +25,7 @@ function taskLine(task: FieldTask, snap: Snapshot): string {
   const back = `back ${formatDate(task.until)} at evening`;
   if (task.kind === "walk") return `The party is walking the ${SURVEYS.find((s) => s.id === task.surveyId)?.name ?? ""} survey; ${back}.`;
   if (task.kind === "inquire") return `Gone to ask ${snap.print.wells.find((w) => w.id === task.wellId)?.owner ?? "a settler"} about his well; ${back}.`;
+  if (task.kind === "beds") return `A geologist from Austin is reading the company's logs; ${back}.`;
   return task.who === "geologist" ? `A geologist is coming from Austin; ${back}.` : `Asking around Beaumont; ${back}.`;
 }
 
@@ -47,9 +48,34 @@ function evidenceLine(e: Evidence): { text: string; src: string; red?: boolean }
       return { text: e.text, src: `The geologist's reading, ${when} · an interpretation, from ${e.basis.join("; ")}` };
     case "news":
       return { text: e.text, src: `News in Beaumont, ${when} · hearsay`, red: false };
+    case "beds":
+      return { text: e.text, src: `The geologist's reading of the logs, ${when} · an interpretation, from ${e.logs} log${e.logs === 1 ? "" : "s"}` };
     case "account":
       return { text: `The ${e.name}, ended at ${e.deepestFt.toLocaleString("en-US")} ft${e.rock ? `: rock at about ${e.rock.topFt.toLocaleString("en-US")} ft${e.rockDry ? ", dry to the salt" : ""}` : ": no rock met"}.`, src: `Our own hole, ${when} · observed`, red: e.result !== "dry" };
   }
+}
+
+/**
+ * The logs the company holds, and the geologist's reading of how the beds lie across them (M9b).
+ * Every log that went through the gravel into the first water sand below it counts: the company's
+ * own holes, and the wells settlers and other operators' drillers have told of.
+ */
+function LogsBlock({ runtime, snap }: { runtime: GameRuntime; snap: Snapshot }) {
+  const logs = bedLogs(snap.knowledge.evidence);
+  const last = [...snap.knowledge.evidence].reverse().find((e) => e.kind === "beds");
+  const task = snap.knowledge.task;
+  return (
+    <div class="logs" data-testid="logs">
+      <h3>The logs</h3>
+      <p>The company holds <b>{logs.length}</b> log{logs.length === 1 ? "" : "s"} that reach the first water sand under the gravel ({logs.filter((l) => l.from === "own").length} its own, {logs.filter((l) => l.from === "told").length} told). A geologist can read from them how that sand lies across the country, and where it stands high. He needs at least {MIN_LOGS}.</p>
+      {last && last.kind === "beds" && <p class="reading-line" data-testid="beds-reading">“{last.text}” <small>The geologist, {formatDate(last.t)} · a reading of {last.logs} logs, not a fact</small></p>}
+      <div class="acts">
+        <button type="button" class="button" data-testid="read-logs" disabled={!!task || snap.ops.cash * 100 < FIELD_COSTS.geologistCents} onClick={() => runtime.command("fieldwork.beds", {})}>
+          Have a geologist read the logs<small>{days(BEDS_DAYS)} · {cost(FIELD_COSTS.geologistCents)}, fee and fare</small>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** The land: the owner's terms, or the company's lease on it. Public information only. */
@@ -316,6 +342,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpen
       </div>
       {busy}
       <FieldNews snap={snap} />
+      <LogsBlock runtime={runtime} snap={snap} />
       <p class="empty">Print is the county survey anyone can buy. Red is the company's own hand. Blank paper means unknown, not empty.</p>
       <p class="tally">{signs} sign{signs === 1 ? "" : "s"} seen · {records} well record{records === 1 ? "" : "s"} · {k.interp.sections.length} section{k.interp.sections.length === 1 ? "" : "s"} · {k.interp.prospects.length} prospect{k.interp.prospects.length === 1 ? "" : "s"}</p>
     </section>
