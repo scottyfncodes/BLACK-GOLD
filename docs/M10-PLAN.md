@@ -1,6 +1,6 @@
 # M10, Oil Above Ground, and M10.0, the First Hour: plans and Stage 1 findings
 
-> **Status: Stage 1 (research and modelling) complete, for review.** Nothing player-facing is implemented. Starting capital, origins, M10a and M10b all wait on the review of §6.
+> **Status: Stage 2 (research, the reservoir correction, the first-hour assessment, the models rerun) complete, for review.** The only player-facing change is the approved phantom-reservoir fix (§7.1). No M10 system is implemented. Starting capital, origins, M10a and M10b wait on the review of §7 and the decisions in §9.
 > Wildcatter → Producer → Industrialist → Oil Baron. First oil should begin a new loop, not end the old one.
 
 ---
@@ -15,6 +15,20 @@
 | Fire | **Approved:** provisional, exposure-based | §3.1, §6.4 |
 | Pipeline cost | **No wait** for an exact 1890s figure: defensible provisional ranges and sensitivity analysis | §5, §6.3 |
 | Origins | **Independent and Syndicate approved for modelling only.** Implementation and the third origin are deferred | §2.3, §6.6 |
+
+**Stage 2 decisions (from the Stage 1 review):**
+- **Stage 1 merged:** PR #21.
+- **The phantom-reservoir fix:** approved, independently of M10 (§7.1).
+- **Prices:** history is the default; seeded uncertainty is an option.
+- **The grandfathered contract** is accepted, with exact parity tests.
+- **Before any M10 implementation:**
+  - historical research (§7.2);
+  - the first-hour PLAYCRAFT assessment (§7.4);
+  - the models rerun after the correction (§7.3).
+- **Pits** are retained as a potential system. **Iron tanks** are deferred pending verification.
+- **The hauling market's ~40% income increase is not approved.**
+- **$4,000** is a candidate, not a decision.
+- **No manufactured profitability:** no inflated freight, and no punitive mechanics without historical evidence.
 
 Standing guardrails:
 - Era I geology, discovery rates and the geological regressions are preserved **without modification** (§3.3).
@@ -44,7 +58,7 @@ Standing guardrails:
 
 | Shared dependency | Used by M10 | Used by M10.0 | How it is handled |
 |---|---|---|---|
-| **One table of period economics** | Hauling, storage and pipeline costs | Starting capital, well costs, backers' terms | **`src/content/economy1890.ts` (built in Stage 1):** 44 figures, each classified (§5). The M10 model reads it; nothing in the model hard-codes a figure. The game does not read it yet. |
+| **One table of period economics** | Hauling, storage and pipeline costs | Starting capital, well costs, backers' terms | **`src/content/economy1890.ts` (built in Stage 1):** 45 figures, each classified (§5). The M10 model reads it; nothing in the model hard-codes a figure. The game does not read it yet. |
 | **Matched-world harnesses** | `m10-extract` + `m10-model` (offline replay of the game's own fields) | The M7 harness with starting-capital and syndicate switches | Same seeds, paired comparisons |
 | **Save schema 10** | The field's infrastructure | The origin, if approved | **One** migration, designed with room for both |
 | **The plate at field scale** | Wells, pits, tanks, roads, lines | Rise status and readings drawn instead of told | One drawing vocabulary (ART-DIRECTION §1–2) |
@@ -91,7 +105,7 @@ Standing guardrails:
 
 ---
 
-## 3. M10, oil above ground: plan (subject to the re-scoping in §6.8)
+## 3. M10, oil above ground: plan (subject to the revised scope in §8)
 
 ### 3.1 The model (simulation)
 **A field** is the company's producing wells near each other and everything that serves them. All of it is public, drawn on the map, and on the books.
@@ -225,7 +239,7 @@ Every figure carries its value, unit, sensitivity range, **standing**, confidenc
 | **Documented** (a period source states it) | 13 | royalty ⅛; annual prices; Texas wagon freight 20¢ a ton-mile; pit sizes and losses (Barrett); tank sizes (PHMSA); a gathering tariff of 15–20¢ (1893) |
 | **Derived** (worked from documented figures) | 2 | a barrel with its barrel, 0.185 tons; wagon freight 3.7¢ a barrel-mile |
 | **Estimated** (judgement, no source found) | 22 | the used rig; wages; casing; teams in a new field; pit and tank costs; pipeline $/mile; fire rates; the syndicate's terms; the teams ceiling; wet roads |
-| **Gameplay-calibrated** (chosen against measured play) | 7 | the starting cash; lease prices; the flat 20¢ haul; the 150 bbl cap; the oil advance; the teams' price elasticity |
+| **Gameplay-calibrated** (chosen against measured play) | 8 | the starting cash; lease prices; the flat 20¢ haul; the 150 bbl cap; the oil advance; the teams' price elasticity |
 
 **Not found despite searching:**
 - tank and pit prices;
@@ -238,6 +252,8 @@ Every figure carries its value, unit, sensitivity range, **standing**, confidenc
 ---
 
 ## 6. Stage 1 findings
+
+> Measured before the phantom-reservoir fix. Where Stage 2 re-measured, §7 supersedes these figures; the conclusions that changed are named there.
 
 ### 6.1 Method and validation
 - **Fields:** 95 strike worlds from the game as it is (the first well sited from truth, as scaffolding, as in M8 and M9). Each was played five years twice: passive, and with offsets by M8's rule. The extraction recorded:
@@ -469,22 +485,242 @@ Mean value against teams-only (both plans pooled, 190), and how often each is be
 
 ---
 
-## 7. Decisions needed before M10a
-1. **The working hauling rate:**
-   - documented general freight (3.7¢ a barrel-mile);
-   - oil-field teaming (10–25¢);
-   - or a range resolved by more research first (recommended).
-2. **Pits and tanks:**
-   - (c) the pit as the place excess oil goes, with tanks deferred (recommended);
-   - (a) both deferred;
-   - or (b) research on physical choking first.
-3. **The hauling market's income change** against today's rule (§6.8.4).
-4. **The phantom-tank fix** (§6.9), before M10a.
-5. **The first-hour playtest** (PLAYCRAFT) before any M10.0 build.
+## 7. Stage 2 findings
+
+### 7.1 The phantom-reservoir fix (approved; implemented)
+- **Cause:**
+  - A rival's depth is the top of its pay, rounded to the foot, and its well was opened there.
+  - That is often the rock just above the trap. The reservoir then fell back to a private 63,000-bbl tank the geology does not hold.
+- **Fix:**
+  - Rival wells are opened 2 ft into their pay (`RIVAL_TAP_INTO_PAY_FT`).
+  - Probed on 160 rival oil wells: before, 72 (45%) missed the trap; after, all 160 find it, each the same trap a company well in that pay would draw.
+- **Unchanged:** rival sites, outcomes, depths and timing; the company's wells (0 of 234 taps were phantoms); every geology regression; the ten-year golden hash.
+- **New baseline:**
+  - `GOLDEN_FIELD_HASH` is re-pinned to `0f1beb4df4fb21`. The probe shows the only difference is rv-8, which now draws the company's tank (the company's five-year oil there: 151,070 → 109,114 bbl).
+  - A regression test fails if the offset is removed.
+- **Existing saves:** rival wells already opened keep the tanks they were saved with. Wells still drilling when a save is loaded, and all later ones, open correctly.
+
+**Impact on the 95 matched strike worlds (five years, the current hauling rule):**
+
+| | Passive | With offsets |
+|---|---|---|
+| Rival taps that were phantoms | 177 of 300 (59%) → 0 | 127 of 217 → 0 |
+| Rival oil taps in total | unchanged | unchanged |
+| Worlds where rivals draw the company's pool | 27 → **54** | 33 → **57** |
+| Company's oil sold, mean | 73,941 → **56,439 bbl (−24%)** | 90,458 → **75,128 bbl (−17%)** |
+| … in the worlds the fix touches | −55% (33 worlds) | −35% (37 worlds) |
+
+**What it means:**
+- **Rival production:** rivals no longer produce oil from nowhere. About 11 million bbl of fictitious oil in place is gone, and rival wells now draw real shared pools.
+- **Shared depletion:** in half of strike worlds, neighbours now drain the company's tank at the same 150 bbl a day a company well may take. Five-year sales fall by a quarter on average.
+- **The rule of capture works as designed for the first time.** Offsets are worth more than before (+18,690 bbl with offsets against passive, from +16,517). The race for a shared pool is real.
+- **The first hour is unchanged:** paired M7 runs give the same producing flag in every world and profile, identical results for every company without oil, and producers' worth −$5,620 mean (median 0; 15 of 41 disciplined producers affected).
+
+### 7.2 Historical research (what was found; ratings as in §5)
+Primary hosts (USGS Bulletin 282, the Portal to Texas History, TSHA) could not be fetched from this environment. Findings come from search passages and secondary sources, and should be checked against the originals before they become final citations.
+
+- **Teaming rates:**
+  - No Texas oil-teaming rate was found for 1894–1903.
+  - Texas general wagon freight: about 20¢ a ton-mile, "though rates varied with weather, grazing, and return loads" (TSL; TSHA).
+  - Pennsylvania in the 1860s: about $4 a barrel to railheads 20–30 miles away (13–20¢ a barrel-mile), and over $1 for short hauls. Rates rose with "the depth of the oily mud". Six barrels, about a ton, to the wagon. About 3,000 teamsters at Pithole within months.
+  - Early Spindletop oil went by tank car and barge; 500 tank cars were added in February 1902.
+  - *Derived for the game:* about 4¢ a barrel-mile in normal conditions and 3–5 times that in a boom or the wet. Short hauls carry a large fixed cost per barrel.
+- **Choking and shutting in:**
+  - Before 1901 a true gusher could not practically be shut in: the Lucas well ran nine days until the Hamills improvised a valve.
+  - Fire was a stated reason to delay shutting in (*American Heritage*, 1958, from a participant).
+  - Equipment to shut wells in better came after the turn-of-century gushers.
+  - Producers had every reason not to pinch: the rule of capture made each owner "produce them as rapidly as possible to prevent drainage". This last point is *indicated*, not stated for 1901 specifically.
+  - Blowouts or cratering caused by shutting in: **not found.**
+  - Flowing life at Spindletop was "often only a few weeks and rarely more than a few months" (Fenneman, USGS Bulletin 282, 1906). This **supports** the game's fast-draining tanks (§0); it does not undermine them.
+- **Storage:**
+  - Earthen pits were the immediate answer to flush heavy crude (1901 on): 25,000–350,000 bbl, gumbo clay levees, losses of 8–10% then 3–5% a year (Barrett).
+  - Examples: a 110,000-bbl pit (Sun), a 250,000-bbl pit begun in August 1901 (Alamo), and a 10-million-bbl earthen storage contract in 1902 (McSwain, *Cite* 79).
+  - Early 1901 had no storage at all: oil lay in a "lake" behind dykes.
+  - Fires: Spindletop twice in early 1901, one lit by a locomotive spark; Batson 1903–04, a well and two 1,200-bbl tanks lost. A frequency is not found.
+  - Tank sizes: wooden 230–1,235 bbl and riveted steel to 35,000 bbl (Oil Well Supply catalogue, 1892). Tank prices: **not found.**
+- **Who built what:**
+  - At Corsicana, the purchaser and refiner (Cullinan, 1897–98) laid the gathering lines and built the tanks, a "$150,000 project", while producers drilled.
+  - At Spindletop, Guffey's line ran 11 miles to the railroad "in two weeks' time" (Texas Historical Commission).
+  - **No evidence of small producers building their own lines.**
+  - Gulf Coast gathering tariffs: **not found.**
+- **Prices:** Corsicana rose from 50¢ (1897) to 98¢ (1899) and $1.10 (1900). Spindletop collapsed to a few cents in 1901 and recovered to about 21–35¢ by 1902–03.
+
+**Implications:**
+1. A freight rate for the game is a derived estimate. Its most defensible shape is **a fixed charge per barrel plus a modest rate per mile, rising in the wet and in a boom.**
+2. **Choking was not free, but its cost was the rule of capture, not a mechanical penalty.** With rivals now really draining shared pools (§7.1), that cost is in the game already, with no invented risk.
+3. **Pits were the producer's own tool,** whereas **iron tanks and pipelines were the purchaser's.** In 1890–1901 a small company did not lay its own line.
+
+### 7.3 The models rerun on the corrected fields
+**Validation:** the model reproduces the game's own five-year sales (median ratio 1.012, p10 1.001, p90 1.099).
+
+**Base case** (documented freight at 3.7¢ a barrel-mile, distance only; both plans, 190 field-plans):
+
+| | Before the fix | After the fix |
+|---|---|---|
+| Teams-only mean value (passive) | $43,128 | $36,671 |
+| Pit, mean vs teams-only | −$1,720 | **−$1,190** |
+| Pit, best in | 7 | **24** (9 of 63 passive and 15 of 64 offset plans where rivals share; 0 where none do) |
+| Pipeline, mean vs teams-only | −$8,067 | −$8,216 |
+| Hauling market vs today's rule | +$12,268 | +$11,715 (not approved) |
+
+**What the fix did to the infrastructure case:**
+- The pit now has an authentic, situational purpose. When neighbours draw the same pool and the teams are short, the oil a company cannot haul is better in its own pit than in a neighbour's wagon.
+- This happens only with rivals present and is strongest where hauling binds:
+  - pit best in 55 of 190 with 10 teams;
+  - 51 with muddy winters (trips at ¼);
+  - 40 with pits at 1¢ a barrel.
+- No price was changed to produce this.
+- The mean is still slightly negative: a pit is the right call in some fields, not in most.
+
+**A fixed hauling charge (§7.2 implication 1), calibrated to be income-neutral at the median field:**
+
+| | Teams-only mean | Pit vs teams | Pipeline vs teams | Best |
+|---|---|---|---|---|
+| Today's rule (150/well, 20¢ flat) | $30,030 | | | |
+| Distance only (3.7¢/mile) | $41,745 (**+39%**) | −$1,190 | −$8,216 | teams 166, pit 24 |
+| **Fixed 10.9¢ + 3.7¢/mile** | $32,399 (**+8%**) | −$2,358 | −$2,405 | teams 124, **pipeline 59**, pit 7 |
+| Fixed, with scarce teams and wet roads | $22,188 | −$6,643 | −$313 | teams 132, pipeline 58 |
+
+- With the fixed charge, the hauling market is close to income-neutral. The remaining +8% comes from lifting today's 150-bbl cap, not from cheaper freight.
+- Distance cuts both ways against today's rule:
+  - under 1 mile: +$12,659;
+  - 1–2 miles: +$5,718;
+  - 2–4 miles: −$3,676;
+  - 4 miles or more: −$11,258.
+- The pipeline becomes the situational choice for near-rail fields, because it saves the per-barrel charge. That is what pipelines historically eliminated.
+- But the research says small producers did not build them (§7.2 implication 3). That is the reason for the scope in §8.
+
+**Prices and hindsight on the corrected fields:**
+- Hindsight from the history books gains +$44 (better in 88, worse in 5): negligible.
+- At σ 0.3, holding with foresight loses −$803.
+- As decided, history stays the default and uncertainty is an option.
+
+**The grandfathered transition:** after one contract year, the market beats the old terms in 151 of 190 (mean +$974, p10 −$7).
+
+### 7.4 The first-hour assessment (PLAYCRAFT, with a played session)
+**Method:**
+- PLAYCRAFT's pass on the built game (phone and desktop) scored the first hour **70** (medium confidence; coverage 1.0; 40% strong evidence). It was given:
+  - the matched-world evidence;
+  - the judgements from one session I played on an iPhone 13 (seed `ac901e6d25c2742e`), the captures kept in `gitcraft-out/playcraft/m10_first_hour_session/`.
+- **Category scores:**
+  - core gameplay 85;
+  - technical 90;
+  - mobile 75;
+  - controls 73;
+  - progression 73;
+  - replayability 70;
+  - presentation 65;
+  - game feel 61;
+  - difficulty 58;
+  - player experience 54.
+- Some generated items (screen shake, hit-stop, input buffering) are action-game criteria and do not apply here.
+- The history's "66 → 70" compares a differently scoped run and is not claimed as an improvement.
+
+**The session:**
+- Walk and ask (wrong survey, 9 days, $12), then walk and the geologist on Big Hill's own survey: rock "400 to 650 ft".
+- Leased at the lower offer ($415). Drilled the crest; tools stuck four times between 534 and 607 ft ($60 and days each). Dry at 610 ft with the money gone, a rainbow of oil at 465 ft.
+- Two contracts restored $648. A flank hole stuck at 151 ft and came in dry at 302 ft.
+- The company was finished on day 273.
+- Truth afterwards: the caprock lay at 620 ft, 10 ft below the first hole. But no dome in this world holds oil within reach: **no play could have won it.**
+
+**Answers to the questions asked:**
+1. **Player agency versus geological luck.**
+   - In **30%** of worlds no reachable oil exists anywhere (167 of 240 hold some within 1,476 ft). Where it exists, it underlies only about 2% of survey ground.
+   - Producing within three years:
+     - blind 2.5%;
+     - informed 11.7%;
+     - disciplined 17.1%;
+     - truth-sited ("omniscient") 50.0%.
+   - Luck sets the ceiling; play decides a great deal beneath it.
+2. **Whether intelligent interpretation improves outcomes. Yes, strongly.**
+   - Reading the evidence multiplies success about seven times over blind siting.
+   - Given an oil-bearing first site, discipline finishes 59% of holes on oil against 38%.
+   - No profile has ever produced after a barren first site. The first site is the whole game at $1,500.
+3. **Decision frequency and trade-offs.**
+   - 16 decisions in 273 game days. The good ones are priced and real: offer vs asking, fish $60 vs abandon, contract vs sell the rig.
+   - Between them, drilling is watched rather than played: at 1×, about 5 s a game day.
+4. **Waiting, pacing, dry-hole recovery.**
+   - Recovery exists and is explained clearly: contract work, then "drill again". But it is a run of Skips with no decision.
+   - Repeated stuck tools (four in 73 ft) drew no counsel from the driller.
+5. **Starting capital and the syndicate:** §6.5. $4,000 is where returns flatten (disciplined 29% producing, 49% solvent). The syndicate is a real trade. Both remain candidates, not decisions.
+6. **Whether failure feels understandable and instructive. Understandable, yes; instructive, not enough.**
+   - The dry-hole account is excellent on what was seen and not known.
+   - The end sheet tallies spending and samples, but does not name the decisions that cost the most (repeated fishing; stopping short of the geologist's window).
+   - Nor does it say that the country may simply be barren.
+
+**Defects and friction found (not fixed; first-hour UI, for the M10.0 build):**
+- **Gossip:** "Nobody in Beaumont has a good word for that land" was labelled *favourable*. `fieldwork.ts` picks the sentence independently of its stance.
+- **Off-screen first step:** on iPhone the goal, the "Next:" step and the survey panel all open below a 1,000-px map, so a tap on the map changes only an outline on screen.
+- **Hills and surveys:**
+  - Tapping beside a hill selects a neighbouring survey, while its panel still shows that hill's case.
+  - Zoom recentres away from the selection.
+- **The world after the end:** the world runs on after "The company is finished" (a delay rental was paid in 1891).
+
+### 7.5 Remaining uncertainties
+- **No Texas oil-teaming rate.** The fixed-plus-mileage shape is supported in kind (Pennsylvania), and its level is calibrated.
+- **No 1890s pit or tank prices, and no gathering tariffs for the Gulf Coast.** Pit cost is the most sensitive figure for the pit's case: at 1¢ a barrel it is best in 40 of 190, at 6¢ in 17.
+- **No fire frequency.** Fire barely matters at the holding times seen.
+- **Whether small Texas producers ever laid their own lines before 1901:** none found.
+- **Primary sources not yet read** (network): Fenneman 1906, *Mineral Resources* 1895–1905, and the Beaumont newspapers. They would settle the teaming rate and pit costs. Allowing `pubs.usgs.gov` and `texashistory.unt.edu` in this environment's network would let the next stage read them.
+- **The model's limits stand:**
+  - exogenous rival drilling;
+  - no reinvestment or borrowing;
+  - five years.
 
 ---
 
-## 8. Historical sources consulted
+## 8. Revised M10 scope (proposed)
+**The principle:** each structure exists because it solves a problem the simulation now really has, built by whom history says built it.
+
+**M10a, the oil's way to market:**
+1. **Hauling, field-wide, shared with rivals:**
+   - a fixed charge per barrel plus mileage;
+   - teams that come and go with a lag;
+   - slower in the wet months.
+   - **Calibrated to be income-neutral at the median field** (+8% overall, from lifting the 150-bbl cap). Distance then matters both ways.
+2. **Choking, approved, with no invented penalty.** Its cost is the oil a neighbour draws while the company's well is pinched. Since the fix, that is real in half of strike worlds.
+3. **The earthen pit, the producer's own tool:**
+   - dug at a well when teams cannot carry its oil;
+   - holds what would otherwise be pinched in, or drained by a neighbour;
+   - seeps (8–10%, then 3–5%) and can burn.
+   - The case for it is situational and measured (§7.3), not tuned.
+4. **The books made distinct:** produced, pinched, pitted, hauled, lost, sold.
+5. **The map shows the bottleneck** (§3.2): teams on the road, a queue at the well, pits filling, neighbours on the pool.
+6. **The grandfathered contract**, as approved, with exact parity tests.
+
+**M10b, the purchaser's line (instead of a company-built pipeline):**
+- When a field's output is large and near enough, a purchaser, as Cullinan did, offers a **gathering line** at a tariff per barrel.
+- That is an economic decision by another party, made on public facts like the Rush's, not a script.
+- The player decides whether to sell to the line or to haul.
+- A company-owned line moves to the Industrialist stage (M11+), where the company is the purchaser.
+
+**Deferred:**
+- Wooden and iron tanks (no prices found; iron tankage was the purchaser's).
+- Competitor storage.
+- Origins and starting capital, pending your decisions.
+
+**Measures for M10a:** as §3.4, plus what changes against the corrected baseline:
+- company share of shared pools;
+- oil pinched, pitted, drained and lost;
+- choking decisions per year.
+
+---
+
+## 9. Decisions needed
+1. **The hauling shape:** a fixed charge plus mileage, calibrated income-neutral at the median field (recommended); or distance only (+39% income, not approved); or wait for primary sources.
+2. **The revised scope** (§8): pits in M10a; a purchaser's gathering line instead of a company-built pipeline in M10b; tanks deferred.
+3. **First-hour fixes before any M10.0 build** (§7.4):
+   - the gossip stance;
+   - the survey sheet on phones;
+   - hill-to-survey selection;
+   - the driller's counsel on repeated stuck tools;
+   - an end account that names the costliest decisions and the possibility of barren country.
+4. **Allowing the network hosts** for the primary sources (USGS, the Portal to Texas History), if you want the teaming rate and pit costs from them before M10a.
+5. **Starting capital:** $4,000 stays a candidate. Decide together with the origins milestone.
+
+---
+
+## 10. Historical sources consulted
 - **Barrett,** *A History of Crude Oil Earthen Storage in Southeast Texas*, GCAGS (2008) (abstract):
   - pits of 25,000–350,000+ bbl;
   - 18.8 million bbl of earthen storage by 1904;
@@ -515,7 +751,19 @@ Mean value against teams-only (both plans pooled, 190), and how often each is be
 
 ---
 
-## Appendix: reproducing Stage 1
+- **Stage 2 sources** (from search passages; primary hosts could not be fetched here):
+  - **Fenneman,** *Oil Fields of the Texas-Louisiana Gulf Coastal Plain*, USGS Bulletin 282 (1906), on the flowing life of wells. [pubs.usgs.gov](https://pubs.usgs.gov/bul/0282/report.pdf)
+  - **McSwain,** "Gushers, Reservoirs, Pipelines", *Cite* 79 (2009), on pit sizes and earthen storage contracts. [offcite.rice.edu](https://offcite.rice.edu/2009/08/Cite_79_GushersResPipelines_McSwain.pdf)
+  - **Kennedy,** an economic history of the Gulf Coast industry (UNT thesis), on tank cars in 1902 and the 1903 line network. [digital.library.unt.edu](https://digital.library.unt.edu/ark:/67531/metadc662986/)
+  - **TSHA,** "Corsicana Oilfield", on Cullinan's lines and tanks and on prices. [tshaonline.org](https://www.tshaonline.org/handbook/entries/corsicana-oilfield)
+  - **Texas Historical Commission,** "Early Texas Oil Pipelines" (Guffey's 11-mile line). [atlas.thc.texas.gov](https://atlas.thc.texas.gov/Details/5245012672/print)
+  - **Oil Well Supply catalogue (1892),** via ETHW, on tank sizes. [ethw.org](https://ethw.org/Petroleum_Storage_Tanks)
+  - **Petroleum History Institute,** on teamsters. [petroleumhistory.org](https://www.petroleumhistory.org/OilHistory/pages/Pipelines/teamsters.html)
+  - **Nautilus,** "How the Oil Pipeline Began", on mud, loads and rates. [nautil.us](https://nautil.us/how-the-oil-pipeline-began-236686)
+  - ***American Heritage*,** "Gusher at Spindletop" (1958), on shutting in and fire. [americanheritage.com](https://www.americanheritage.com/gusher-spindletop)
+  - **AOGHS,** "Ending Oil Gushers" and Batson fires. [aoghs.org](https://aoghs.org/technology/end-of-gushers/)
+
+## Appendix: reproducing Stage 1 and 2
 - **Fields:**
 
   ```
@@ -533,4 +781,9 @@ Mean value against teams-only (both plans pooled, 190), and how often each is be
 - **First hour:** `tools/analysis/m7.harness.ts` with:
   - `START_CASH=1500|2500|4000|6000`;
   - or `START_CASH=4000 SYNDICATE=0.5 SYN_DEADLINE=180`.
+- **Stage 2:**
+  - the corrected fields: the same extraction, written to `fixed/`;
+  - `tools/analysis/reach.harness.ts`: oil within reach, per world;
+  - `phantom-probe` and `phantom-golden`: the fix's own evidence;
+  - the model's `VARIANTS="base|terminal: haulFixed=0.109|…"`.
 - **None of these run in CI,** and none changes the game.
