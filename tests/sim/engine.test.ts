@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CommandRejected, createEngine, fromCalendar, gameEngine, CAMPAIGN_START, toCalendar, type Json, type System } from "../../src/sim";
+import { CommandRejected, createEngine, fromCalendar, gameEngine, CAMPAIGN_START, hashState, toCalendar, type Json, type System } from "../../src/sim";
 
 const SEED = "1890000000000001";
 
@@ -68,6 +68,29 @@ describe("engine", () => {
     const through = engine.advance(b, 1000);
     expect(through.interrupted).toBe(false);
     expect(b.time).toBe(1000);
+  });
+
+  it("stopping at an interrupt, finishes the minute first: what follows from it at once is seen with it", () => {
+    // A hole ends (an interrupt) and its account follows at the same minute; a later event does not.
+    const sys: System<{ seen: string[] }> = {
+      id: "hole",
+      initialState: () => ({ seen: [] }),
+      init: (ctx) => ctx.schedule(10, "hole.end"),
+      events: {
+        "hole.end": (ctx) => { ctx.state.seen.push("end"); ctx.emit({ type: "hole.report", severity: "notice", interrupt: true, data: null }); ctx.schedule(ctx.now, "hole.account"); ctx.schedule(ctx.now + 5, "hole.later"); },
+        "hole.account": (ctx) => { ctx.state.seen.push("account"); },
+        "hole.later": (ctx) => { ctx.state.seen.push("later"); },
+      },
+    };
+    const engine = createEngine([sys]);
+    const a = engine.createWorld(SEED, 0), b = structuredClone(a);
+    expect(engine.advance(a, 100, { stopOnInterrupt: true }).interrupted).toBe(true);
+    expect(a.time).toBe(10);
+    expect((a.systems.hole as { seen: string[] }).seen).toEqual(["end", "account"]);
+    // And the world goes on exactly as it would have without stopping.
+    engine.advance(a, 100);
+    engine.advance(b, 100);
+    expect(hashState(a)).toBe(hashState(b));
   });
 
   it("refuses to go backwards, schedule into the past, or run unknown commands", () => {

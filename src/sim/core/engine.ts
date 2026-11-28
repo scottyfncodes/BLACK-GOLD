@@ -215,6 +215,15 @@ export function createEngine(systems: readonly AnySystem[]): Engine {
         }
 
         if (options.stopOnInterrupt && out.slice(before).some((e) => e.interrupt)) {
+          // Finish this minute first: events already due at it are its simultaneous consequences
+          // (a hole's account follows the hole's end). They would run before any command at this
+          // minute anyway, so the world evolves exactly as it would; the player sees them now.
+          while (world.queue[0] !== undefined && world.queue[0].at === world.time) {
+            const ev = heapPop(world.queue)!;
+            const route = eventRoutes.get(ev.type);
+            if (!route) throw new Error(`No system handles event "${ev.type}"`);
+            (route.handler as (ctx: SystemContext<Json>, p: Json) => void)(context(world, route.system, out), ev.payload);
+          }
           return { events: out, interrupted: true };
         }
       }

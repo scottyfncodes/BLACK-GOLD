@@ -10,7 +10,7 @@ const pct = (k, n) => `${k}/${n} (${n ? Math.round((100 * k) / n) : 0}%)`;
 const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : "–");
 function signP(a, b) { const m = a + b; if (!m) return 1; const k = Math.min(a, b); let p = 0, c = 1; for (let i = 0; i <= m; i++) { if (i > 0) c = (c * (m - i + 1)) / i; if (i <= k) p += c; } return Math.min(1, (2 * p) / 2 ** m); }
 function boot(d) { const ds = []; let s = 12345; const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); for (let b = 0; b < 2000; b++) { let t = 0; for (let i = 0; i < d.length; i++) t += d[Math.floor(rnd() * d.length)]; ds.push(t / d.length); } ds.sort((a, b) => a - b); return [ds[50], ds[1949]]; }
-const STRATS = ["passive", "explorer", "reader"];
+const STRATS = ["passive", "explorer", "reader", "beds"];
 const examples = { good: [], bad: [], misleadOpen: [], honestTight: [] };
 
 for (const cohort of ["A", "B"]) {
@@ -39,6 +39,12 @@ for (const cohort of ["A", "B"]) {
     const judged = rs.flatMap((r) => r.judged ?? []);
     const open = judged.filter((j) => j.crest === "open" && j.oil !== null), tight = judged.filter((j) => j.crest === "tight" && j.oil !== null);
     console.log(`  crests the notes read (at 5 years, no oil found on the rise): open ${open.length}, of which the structure held oil in reach (the reading misled) ${pct(open.filter((j) => j.oil).length, open.length)} | tight ${tight.length}, of which barren (the flanks were worth nothing) ${pct(tight.filter((j) => !j.oil).length, tight.length)}`);
+    if (st === "beds") {
+      // The possible buried rises the geologist's readings raised, against the ground (truth).
+      const bur = rs.flatMap((r) => r.buried ?? []);
+      const drilled = bur.filter((b) => b.holes > 0);
+      console.log(`  the logs: readings ${mean(rs.map((r) => r.bedsReadings ?? 0)).toFixed(1)} a world | possible buried rises at 5 years: ${bur.length} (${f1(bur.length / rs.length)} a world) | on a structure (truth) ${pct(bur.filter((b) => b.structure).length, bur.length)}, of which with no surface sign ${bur.filter((b) => b.structure && !b.mound).length}; on a structure with oil in reach ${pct(bur.filter((b) => b.oilInReach).length, bur.length)}; on no structure at all ${pct(bur.filter((b) => !b.structure).length, bur.length)} | crest from the named spot: median ${f1(q(bur.filter((b) => b.structure).map((b) => b.crestKm), 0.5))} km | drilled ${drilled.length}, oil found ${drilled.filter((b) => b.oil).length}`);
+    }
     if (st === "reader") {
       for (const w of worlds) {
         for (const h of get(w, st).holes) {
@@ -53,7 +59,7 @@ for (const cohort of ["A", "B"]) {
     }
   }
   console.log(`\n## paired (same worlds), capital at 5 years`);
-  for (const [a, b] of [["reader", "explorer"], ["reader", "passive"], ["explorer", "passive"]]) {
+  for (const [a, b] of [["beds", "reader"], ["beds", "passive"], ["reader", "explorer"], ["reader", "passive"], ["explorer", "passive"]]) {
     const d = worlds.map((w) => get(w, a).y5.value - get(w, b).y5.value);
     const better = d.filter((x) => x > 0).length, worse = d.filter((x) => x < 0).length;
     const [lo, hi] = boot(d), base = mean(worlds.map((w) => get(w, b).y5.value));
