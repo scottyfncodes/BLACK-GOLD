@@ -475,6 +475,9 @@ function measure(w: WorldState, t0: number, holes: { x: number; y: number }[]) {
     producers: o.production.producers.length,
     newFields: newFields.size,
     holesAfter: holes.length,
+    // Where the oil is being drawn (public positions): the company's producers and other operators' oil wells.
+    producersAt: o.production.producers.map((p) => ({ x: p.x, y: p.y })),
+    rivalOilAt: o.rush.wells.filter((r) => r.status === "oil").map((r) => ({ x: r.x, y: r.y })),
     spentAfter: (o.ledger.entries.filter((e) => e.t > t0 && e.category !== "production" && e.category !== "bank" && e.category !== "opening").reduce((a, e) => a - e.lines.filter((l) => l.account === "cash" && l.cents < 0).reduce((b, l) => b + l.cents, 0), 0)) / 100,
     ...opportunities(w, explored),
   };
