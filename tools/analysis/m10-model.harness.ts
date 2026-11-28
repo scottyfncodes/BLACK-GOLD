@@ -215,6 +215,11 @@ it("model", () => {
       ["terminal: haulFixed=0.109", { ...BASE, haulFixed: 0.109 }],
       ["terminal, scarce", { ...BASE, haulFixed: 0.109, teamMax: 40, mud: 0.5 }],
       ["terminal, teams=10", { ...BASE, haulFixed: 0.109, teams: 10 }],
+      // Documented storage costs (Mineral Resources 1901 p.577; 1904 p.716): earthen 7.2¢ (1901), 13¢ (1901–04); iron 25¢.
+      ["documented: terminal, pit 7.2¢, iron 25¢", { ...BASE, haulFixed: 0.109, pitCost: 0.072, tankCost: 0.25 }],
+      ["documented: terminal, pit 13¢, iron 25¢", { ...BASE, haulFixed: 0.109, pitCost: 0.13, tankCost: 0.25 }],
+      ["documented 7.2¢, scarce teams, wet roads", { ...BASE, haulFixed: 0.109, pitCost: 0.072, tankCost: 0.25, teamMax: 40, mud: 0.5 }],
+      ["documented 7.2¢, teams=10", { ...BASE, haulFixed: 0.109, pitCost: 0.072, tankCost: 0.25, teams: 10 }],
       ["boom rates: perMile=0.15, teamMax=40, mud=0.5", { ...BASE, perMile: 0.15, teamMax: 40, mud: 0.5 }],
       ["scarce, priceSigma=0.3", { ...BASE, teamMax: 40, mud: 0.5, priceSigma: 0.3 }],
     );

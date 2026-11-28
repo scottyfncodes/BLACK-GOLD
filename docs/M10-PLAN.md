@@ -1,6 +1,6 @@
 # M10, Oil Above Ground, and M10.0, the First Hour: plans and Stage 1 findings
 
-> **Status: Stage 2 (research, the reservoir correction, the first-hour assessment, the models rerun) complete, for review.** The only player-facing change is the approved phantom-reservoir fix (§7.1). No M10 system is implemented. Starting capital, origins, M10a and M10b wait on the review of §7 and the decisions in §9.
+> **Status: Stage 2b (first-hour stabilization, primary sources, the model with documented costs) complete, for review before M10a.** Player-facing changes so far are only the approved phantom-reservoir fix (§7.1) and the first-hour stabilization (§7b.1). No M10 system is implemented. Starting capital, origins, M10a and M10b wait on the decisions in §9.
 > Wildcatter → Producer → Industrialist → Oil Baron. First oil should begin a new loop, not end the old one.
 
 ---
@@ -669,54 +669,130 @@ Primary hosts (USGS Bulletin 282, the Portal to Texas History, TSHA) could not b
 
 ---
 
-## 8. Revised M10 scope (proposed)
+## 7b. Stage 2b: first-hour stabilization and primary sources
+
+### 7b.1 The first-hour stabilization (PR: "First-hour stabilization")
+None of these fixes touches drilling odds, geology, starting capital or the economy. A strip-probe of the golden runs shows play identical before and after: only words and one new count differ.
+
+| Problem (§7.4) | Cause found | Fix |
+|---|---|---|
+| Gossip contradicting its label | The sentence was drawn at random, apart from the stance | Each stance has its own lines (`GOSSIP`); a test checks every gossip record against its stance |
+| First step and survey panel off-screen on a phone | Both lived below a 1,000-px map | A line on the map itself (phones only): "Next: …" with **More ↓**, or the selection's name with **Its notes ↓**. Staking a well brings the map back into view |
+| Wrong survey beside a hill | The rise's case showed on a neighbouring survey without saying where the crest was; zoom recentred away | The case now says "The crest of Big Hill is on the N. Bell survey, not this one", with a link to it. Zoom keeps the selected survey under the finger |
+| The driller silent during stuck tools | **Unanswered counsel lapsed silently.** An hour of play counts as "drill on", and at 1× an hour is one second, so Skip ran past it. In the played session, casing was advised 8–10 times and never seen; the stuck-tools advice lapsed the same way | Every lapse is announced ("no word from you, so no pipe: I'll drill on with the hole open"). The stuck-tools counsel names the history and the cause ("Fast again at 602 ft: 2 times on this hole… It's the open sand caving on them… I'd run the 10-inch"). While the tools stay fast, his standing counsel rides in the stuck message. The well counts counsel not taken (`unheeded`) |
+| The world running on after the end | The runtime kept advancing time | Once the company is finished, the clock stops and the player is told why |
+| An end that explained nothing | The end sheet only counted samples | The end sheet now separates three things, from the company's own records only. **How the money went:** fishing jobs and their cost; holes abandoned "when the money ran out, not because the hole was finished". **The choices that cost the most:** holes stopped short of, or inside, the depths the company itself expected rock at the spud (its evidence before that day only), and counsel not taken. **What the ground showed:** holes, depths, rises drilled near, rock met, and the honest limit: "Whether oil lay within reach… the company never learned. Some country holds none at all; some holds it where no hole of the company's went." No truth is consulted |
+
+- **Golden hashes, re-pinned with strip-probes (play identical):**
+  - ten-year `0ec7ccad790c9c`;
+  - version-2 `065856a2f9a063`;
+  - field `14b0783db32bdd`.
+- **Tests:** 281 unit tests (new: `tests/app/stabilization.test.ts`) and 82 e2e (new: `first-hour.spec.ts`; `guard.spec` reads the new end sheet).
+
+### 7b.2 Primary-source research (`docs/research/m10-primary-sources.md`)
+Read directly: USGS Bulletins 212 (1903) and 282 (1906), *Mineral Resources* 1900–1905, the *Oil Investors' Journal* 1902–05, and the *Manufacturers' Record* (1900). The Portal to Texas History could not be searched by an agent (a human-verification challenge, and robots.txt), and was not circumvented.
+
+- **Teaming rates:** **still not found for Texas oil.**
+  - Wagons carried 6–8 barrels.
+  - Rail from Sour Lake cost about 15¢ a barrel, "equal to the piping charge".
+  - The haul rate stays a provisional gameplay calibration, as decided.
+- **Shutting in:** documented as ordinary practice for want of an outlet ("closed until such times as the owners could make arrangements to dispose of the oil").
+  - The risks are anecdotal: casing blown out under closed-in pressure, and wells that would not flow again after the Sour Lake fire.
+  - **No penalty for choking is supported.** The rule of capture remains its only cost.
+- **Storage costs, documented:**
+  - earthen 7.2¢ a barrel (1901) to 13¢ (1901–04);
+  - iron or steel 25¢;
+  - wooden 37½¢.
+  - Storage was built for fields making tens of thousands of barrels a day.
+- **Lines:**
+  - Owned by purchasers and refiners (Cullinan at Corsicana; Guffey, the Texas Co., Security).
+  - Tariffs of 5–15¢ by distance, plus 5¢ to load cars, 1¢ a barrel a month for storage, and a 3% sediment deduction.
+  - A proposed 1905 bill set 5¢ for 5 miles, then ¼¢ a mile: fixed plus mileage.
+- **Prices:**
+  - Corsicana 50¢ → $1.11 → 67¢ (1897–1900);
+  - Spindletop 17½¢ (1901), 22¢ (1902);
+  - Sour Lake 15–60¢ within 1903.
+
+### 7b.3 The model with documented costs (corrected fields; fixed-plus-mileage haul)
+| Costs | Pit vs teams-only | Pit best in | Iron tank vs teams-only | Purchaser-scale line best in |
+|---|---|---|---|---|
+| Provisional (pit 3¢, iron 50¢) | −$2,358 | 7 of 190 | −$7,951 | 59 |
+| **Documented: pit 7.2¢, iron 25¢** | **−$3,017** | **4** | −$4,683 (never best) | 59 |
+| Documented: pit 13¢ | −$4,242 | 0 | | 59 |
+| 7.2¢, scarce teams and wet roads | −$6,350 | 0 | | 58 |
+| 7.2¢, 10 teams | −$3,265 | 3 | | 63 |
+
+**What it means:**
+- **At documented prices, a company pit almost never pays** on the fields this game makes. They are fields of hundreds to under two thousand barrels a day, which a town's teams can carry within weeks.
+- Historically, pits answered Spindletop-scale gushers making tens of thousands of barrels a day, when there was no outlet at all. That problem is not in Era I's geology, which is frozen.
+- Iron tanks never pay, and they were the purchaser's.
+- The economics do not support pits in M10a. Inflating their value would be the manufactured incentive you ruled out.
+
+---
+
+## 8. Revised M10 scope (proposed, revised after Stage 2b)
 **The principle:** each structure exists because it solves a problem the simulation now really has, built by whom history says built it.
 
 **M10a, the oil's way to market:**
 1. **Hauling, field-wide, shared with rivals:**
-   - a fixed charge per barrel plus mileage;
+   - fixed plus mileage, calibrated income-neutral at the median field (approved; a provisional calibration, not a historical Texas rate);
    - teams that come and go with a lag;
    - slower in the wet months.
-   - **Calibrated to be income-neutral at the median field** (+8% overall, from lifting the 150-bbl cap). Distance then matters both ways.
-2. **Choking, approved, with no invented penalty.** Its cost is the oil a neighbour draws while the company's well is pinched. Since the fix, that is real in half of strike worlds.
-3. **The earthen pit, the producer's own tool:**
-   - dug at a well when teams cannot carry its oil;
-   - holds what would otherwise be pinched in, or drained by a neighbour;
-   - seeps (8–10%, then 3–5%) and can burn.
-   - The case for it is situational and measured (§7.3), not tuned.
-4. **The books made distinct:** produced, pinched, pitted, hauled, lost, sold.
-5. **The map shows the bottleneck** (§3.2): teams on the road, a queue at the well, pits filling, neighbours on the pool.
-6. **The grandfathered contract**, as approved, with exact parity tests.
+2. **Choking (approved), with no penalty.** Shutting in for want of an outlet is documented practice. Its cost is the neighbour's draw.
+3. **The books made distinct:** produced, pinched, hauled, drained by neighbours, sold.
+4. **The map shows the bottleneck:** teams on the road, a queue at the well, neighbours on the pool.
+5. **The grandfathered contract,** with exact parity tests.
+6. **Pits: a recommended change of plan.**
+   - At documented costs (7.2–13¢) they pay in 0–4 of 190 field-plans.
+   - Options:
+     - **(a) Keep them in M10a** as a buildable choice the economics will rarely favour. That is honest, but it is a mechanic that almost never matters.
+     - **(b) Move pits, with tanks, to the flush era** (1901 on), when production outruns any outlet. That is where history put them. **Recommended.**
 
-**M10b, the purchaser's line (instead of a company-built pipeline):**
-- When a field's output is large and near enough, a purchaser, as Cullinan did, offers a **gathering line** at a tariff per barrel.
-- That is an economic decision by another party, made on public facts like the Rush's, not a script.
-- The player decides whether to sell to the line or to haul.
-- A company-owned line moves to the Industrialist stage (M11+), where the company is the purchaser.
+**M10b, the purchaser's line:**
+- When a field's output justifies it, a purchaser lays a gathering line at a documented tariff (5–15¢ by distance, plus loading) and buys at its posted price, as Cullinan did.
+- It is decided on public facts, not scripted.
+- The player chooses between the line and the teams.
+- This is where the model finds the situational decision: best in 58–63 of 190 field-plans, near the railroad.
 
-**Deferred:**
-- Wooden and iron tanks (no prices found; iron tankage was the purchaser's).
-- Competitor storage.
-- Origins and starting capital, pending your decisions.
+**Deferred:** company-owned pipelines (the Industrialist stage), tanks, competitor storage, origins and starting capital.
 
-**Measures for M10a:** as §3.4, plus what changes against the corrected baseline:
+**Measures for M10a:**
 - company share of shared pools;
-- oil pinched, pitted, drained and lost;
-- choking decisions per year.
+- oil pinched and drained;
+- choking decisions a year;
+- income against the current rule (income-neutral at the median field, by construction).
+
+---
+
+## 8b. Design questions for Origins (questions only; no solutions proposed)
+The played session and the measurements raise these. They are not necessarily bugs. Each is set down so Origins can decide it deliberately.
+
+1. **Passive drilling.**
+   - Between the driller's questions, a hole is watched rather than played: 16 decisions in 273 game days in the session, and about 5 s a game day at 1×.
+   - Is that the right rhythm for a wildcatter's first hole, as it was historically (weeks of waiting on the bit)?
+   - Or should the company have things to do meanwhile, and if so, which would be historical rather than invented?
+2. **Repetitive recovery through contract work.**
+   - Contracts restore the company ($400 per 30 days), but taking them is a run of Skips with no decision.
+   - In the session, a company with $32 and only contract work open simply waited, for years of game time.
+   - Should recovery ask anything of the player? Is the wait itself the cost? Should an Origin (a syndicate, say) change what recovery means?
+3. **The barren world.**
+   - In 30% of worlds no oil lies within the cable tool's reach on any survey.
+   - The player cannot know this, and the end account now says so honestly.
+   - **Meaningful uncertainty:** a world where reading the evidence would have found oil, and the player did not.
+   - **No viable path:** a world where nothing could.
+   - Should Origins guarantee that some path exists (and if so, how, without telling the player or touching frozen geology), or offer ways to leave barren country (new country, a different county), or accept it as the history of most wildcatters?
+   - A related measurement: even with perfect knowledge, 50% of worlds produce within three years. How much of the other 50% is money, and how much is reach?
+4. **Starting capital:** $4,000 remains a candidate; nothing changes before Origins.
 
 ---
 
 ## 9. Decisions needed
-1. **The hauling shape:** a fixed charge plus mileage, calibrated income-neutral at the median field (recommended); or distance only (+39% income, not approved); or wait for primary sources.
-2. **The revised scope** (§8): pits in M10a; a purchaser's gathering line instead of a company-built pipeline in M10b; tanks deferred.
-3. **First-hour fixes before any M10.0 build** (§7.4):
-   - the gossip stance;
-   - the survey sheet on phones;
-   - hill-to-survey selection;
-   - the driller's counsel on repeated stuck tools;
-   - an end account that names the costliest decisions and the possibility of barren country.
-4. **Allowing the network hosts** for the primary sources (USGS, the Portal to Texas History), if you want the teaming rate and pit costs from them before M10a.
-5. **Starting capital:** $4,000 stays a candidate. Decide together with the origins milestone.
+1. **Pits:**
+   - (b) move them, with tanks, to the flush era (recommended, on documented costs);
+   - or (a) keep them in M10a as a rarely-favoured choice.
+2. **M10a, as revised in §8:** hauling, choking, the books, the map, the grandfathered contract.
+3. **The Portal to Texas History:** its newspapers need a person to search them (§7b.2). They are the remaining hope of a Texas teaming rate. Is that worth doing before M10a, or not?
+4. **The Origins design questions** (§8b): taken up when Origins is planned.
 
 ---
 
