@@ -1330,6 +1330,7 @@ Guardrails:
 - A hired driller with authority to act on his own judgement, in running sand with no pipe left to run, bails the hole forever. Each bail reports "the sand comes back in as fast as it is bailed", the depth never moves, no counsel is raised, and the idle guard does not trigger because bailing counts as work.
 - A poor company's money runs out first. A rich one's does not: in one world the hole cost $42,194 over four years at 352 ft.
 - It stalled 37 of the explorer's 335 holes (11%). The M9.0 explorer plugs a hole that makes no footage in 30 days, as a player watching the depth would.
+- *Fixed in M9a-0 (below).*
 
 *Correction to M8b's findings.*
 - M8b's scripted strategies had no such rule, so stalled offsets carried the heavy downside reported for quick offsets.
@@ -1344,6 +1345,42 @@ Guardrails:
 - Cohort A's first well is truth-sited, and cohort B is small (42).
 - The campaign cost is M7's measured mean.
 - "Opportunity left" is a coarse, truth-only structure count.
+
+**M9a-0, a hole that makes no footage (as built)**
+
+*The defect, and a second one beneath it.*
+- **No counsel in a stall.** In running sand with no pipe left, or with the remedy declined, the bailer goes down to the same bottom over and over and no advice is ever raised.
+- **Agreed pipe dropped.** Pipe agreed to, or ordered at the rig, while the bailer was in the hole was refused ("Not now."), and the advice was dropped unrecorded. `crew.accept` cleared it before acting, and the engine does not roll back a rejected command. In running sand the rig bails nearly all the time, so an owner who asks first could almost never get pipe driven.
+
+*What a competent driller does now.*
+- He keeps a run of bails from about the same bottom: where it began, when, and how many since. A run ends when the hole is 5 ft deeper than where it began, or when a string is set. This is what the crew sees on the bailer line.
+- **When he says so:** after at least 8 bails and about five days for a good judge, eight for a poor one, and a day more for a hard driver. These figures are measured, not guessed. Running sand slows far more holes than it stops (`tools/analysis/stall.harness.ts`, 635 holes, 13,078 runs of 8 or more bails, the crew kept at every one for up to 120 days):
+
+  | Runs still standing after | 1 day | 3 days | 5 days | 6 days | 7 days | 10 days |
+  |---|---|---|---|---|---|---|
+  | broke through later | 94% | 71% | 36% | 15% | 4% | 0% |
+
+  None that broke through after 5 days went on to oil. A first threshold of 1–4 days raised a false alarm about half the time.
+- **What he says:** what he sees ("bailed 160 times from 251 ft in 5 days and made no hole: the sand comes back in as fast as we bail it"), what could still be tried (the next pipe, driven, with its price, or that every size is already in the hole), and that he would plug it unless the owner wants something else tried. He asks: "Plug the hole" or "Keep bailing".
+- **He never plugs it himself**, whatever his authority. Told to keep bailing, he raises it again a week later.
+- **Order:** his remedies come first. Driving pipe through running sand is how some stalled holes break through to oil. A declined remedy no longer silences the stall.
+- **Agreed pipe waits for the bailer:** pipe agreed or ordered while the bailer is in the hole, or the bit being dressed, is run or driven as soon as that job is done. Any other refusal leaves the advice waiting.
+- Save-compatible: two optional fields, schema 9. Both golden runs re-pinned by state alone; with those fields left out, they hash exactly as before.
+
+*Re-measured.*
+- **M7** (240 worlds × 4 profiles, against the M8b build):
+  - *Blind and informed:* the same solvency, oil and production in every world.
+  - *Disciplined:* 3 more companies solvent at three years (49 → 52 of 240); capital +$14 mean; false quits 10% → 1%, since a hole that cannot be drilled is now called that rather than counselled as a matter of money.
+  - *Omniscient bound:* 4 fewer producers and capital −$555 (−4%). The bound accepts every pipe recommendation, and agreed pipe is now actually run or driven. Before, accepting mid-bail dropped the advice, so the bound gained from the defect.
+- **M8b strategies** (no harness stall rule):
+  - quick offsets +$6,421 against passive (22%, CI $3,821 to $9,079), worst tenth −$8,085;
+  - combined +$7,191 (24%), worst tenth −$9,932;
+  - defensive leasing, passive and the Rush's cost unchanged to the dollar;
+  - the M9.0 correction is confirmed in the game itself.
+- **M9.0:**
+  - the 30-day harness backstop never triggers (0 stalls in 333 holes);
+  - findings unchanged: rig busy 1–3%, idle for want of a prospect 1,617–1,786 of 1,825 days, never idle with money and a prospect in hand;
+  - explorer against passive: −$430 in A, −$1,554 in B (both not significant).
 
 ## 9. Open decisions
 
@@ -1373,7 +1410,14 @@ Decisions taken so far are marked. Where a decision is still open, its default i
       - the absence of post-discovery risk;
       - what the company's money should be for after year three.
     - Decided after M8: defensive leasing need not pay; keep the offsets' downside and variance; passive play stays viable; risk comes from voluntary expansion; idle capital is a progression problem.
-14. **M9, The Oil Company:** M9.0 measured (§8). Rig throughput is not the constraint; information is. A delegated driller stalls in running sand with no pipe left; this is unfixed. The M8b offset downside is restated.
+14. **M9, The Oil Company:** M9.0 measured (§8). Rig throughput is not the constraint; information is. The M8b offset downside is restated.
+    - Decided after M9.0:
+      - the stalled-driller fix (M9a-0, built);
+      - the instruction to preserve the offsets' downside is withdrawn;
+      - authentic geological, operational and financial risk is kept, with no compensatory balance changes;
+      - developing a proven field should generally be more attractive than speculative exploration;
+      - next is M9a, geological intelligence;
+      - multiple rigs deferred until credible drilling opportunities regularly exceed one rig's capacity.
     - Provisional for M9 planning, not built:
       - $900 used and $1,500 new rigs, with a meaningful difference between them;
       - at most three rigs;

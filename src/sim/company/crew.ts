@@ -60,7 +60,7 @@ export interface Orders {
  * says to stop. "decide": no recommendation: the evidence says neither way, and the owner must
  * choose between the money and the hole.
  */
-export type RecommendationKind = "case" | "fish" | "abandon" | "quit" | "decide" | "drive" | "setdrive";
+export type RecommendationKind = "case" | "fish" | "abandon" | "quit" | "decide" | "drive" | "setdrive" | "stalled";
 
 export interface Recommendation {
   id: number;
@@ -82,6 +82,8 @@ export interface DeclineMemo {
   capitalCents?: number;
   /** Feet of pipe driven when "set it here" was declined. */
   drivenFt?: number;
+  /** When it was declined (for "stalled": he raises a hole that makes no footage again a week later). */
+  t?: number;
 }
 
 export interface DrillerNote {
@@ -100,6 +102,11 @@ export interface Crew {
   orders: Orders;
   pending: Recommendation | null;
   declined: Partial<Record<RecommendationKind, DeclineMemo>>;
+  /**
+   * Pipe the owner has agreed to (or ordered) while the bailer or the dressing was going on: he
+   * runs or drives it as soon as that is done.
+   */
+  agreed?: { kind: "case" | "drive"; wellId: string } | null;
   notes: DrillerNote[];
   nextId: number;
 }

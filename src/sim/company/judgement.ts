@@ -62,6 +62,11 @@ export interface Observations {
   sheenFt: number | null;
   /** Feet a day this hole has made since the derrick was up. */
   paceFtDay: number;
+  /**
+   * The hole has stopped making footage: bails in a row from about the same bottom (within 5 ft
+   * of where the run began), and the days since the run began.
+   */
+  noHole: { bails: number; days: number };
 }
 
 export type Advice =
@@ -71,7 +76,8 @@ export type Advice =
   | { kind: "fish"; text: string; costCents: number }
   | { kind: "abandon"; text: string; costCents: 0 }
   | { kind: "quit"; text: string; costCents: 0 }
-  | { kind: "decide"; text: string; costCents: 0 };
+  | { kind: "decide"; text: string; costCents: 0 }
+  | { kind: "stalled"; text: string; costCents: 0 };
 
 /** How much open sand he will stand before he wants pipe (ft): a habit of temperament. */
 const PATIENCE: Record<Temperament, number> = { cautious: 45, methodical: 60, economical: 85, aggressive: 110 };
@@ -173,6 +179,36 @@ const REFUSAL_WORDS: Record<Temperament, string> = {
   aggressive: "I'd as soon give her a few more licks, but that's refusal by any fair count.",
 };
 
+/**
+ * When he says the hole is making no footage: bails in a row from about the same bottom, and days
+ * of it. Running sand slows a hole far more often than it stops one, and a driller knows it: most
+ * such runs break through within a day or two. Measured over 635 holes in running sand
+ * (tools/analysis/stall.harness.ts), of the runs still standing after 5 days, 36% broke through
+ * later; after 6 days, 15%; after 7, 4%; after 10, none; and none that broke through after 5 days
+ * went on to oil. So a good judge says so after about five days, a poor one after about eight,
+ * and a hard driver a day later still. (Calibrated on the simulation; no period source puts a
+ * number on it.)
+ */
+export const NO_HOLE = { bails: 8, days: 5, poorDays: 3, aggressiveDays: 1 } as const;
+export function noHoleDays(a: Ability, t: Temperament): number {
+  return NO_HOLE.days + NO_HOLE.poorDays * (1 - a.judgement) + (t === "aggressive" ? NO_HOLE.aggressiveDays : 0);
+}
+
+/**
+ * A hole that makes no footage: it fills as fast as it is cleaned. A fact about the hole, not a
+ * guess about the ground. He never plugs it himself: he says what he sees and what could still be
+ * tried, and asks. Offered after his remedies, and on its own when a remedy has been declined.
+ */
+export function noFootage(o: Observations, a: Ability, t: Temperament): Advice | null {
+  if (o.stuck || o.driving || o.noHole.bails < NO_HOLE.bails || o.noHole.days < noHoleDays(a, t)) return null;
+  const d = Math.round(o.depthFt), days = Math.floor(o.noHole.days);
+  const sand = o.inflowFtHr >= 4 ? "the sand comes back in as fast as we bail it" : o.inflowFtHr >= 1.5 ? "sand keeps running back in" : "the hole fills as fast as we clean it";
+  const left = o.stringsLeft > 0 && o.nextPipe
+    ? `The ${o.nextPipe} could still be driven through it (about ${usd(o.nextDriveCents)}); without it, nothing I know of will make hole here.`
+    : `Every size of pipe we have is in the hole already: there is nothing smaller to drive through it, and nothing I know of will make hole here.`;
+  return { kind: "stalled", text: `We've bailed ${o.noHole.bails} times from ${d} ft in ${days} days and made no hole: ${sand}. ${left} Every day of it is wages for nothing. I'd plug it, unless you want something else tried.`, costCents: 0 };
+}
+
 /** How many fishing jobs on one hole before he would rather plug it. */
 const FISH_LIMIT: Record<Temperament, number> = { cautious: 2, economical: 2, methodical: 3, aggressive: 5 };
 
@@ -207,6 +243,9 @@ export function assess(o: Observations, a: Ability, t: Temperament, noise: numbe
     const head = o.driveHead ? "" : ", and for that we need a drive head and clamps";
     return { kind: "drive", text: `The sand comes back in as fast as we bail it: about ${Math.max(1, Math.round(o.inflowFtHr))} ft an hour, and it heaves when the tools move. It's running sand. Pipe let down won't go through it; it will hang. I'd drive the ${o.nextPipe} through it${head}.`, costCents: o.nextDriveCents };
   }
+  // His remedies come first; with none to offer (or none taken), a hole that makes no footage.
+  const stall = noFootage(o, a, t);
+  if (stall) return stall;
   if (o.stringsLeft <= 0 || !o.nextPipe || o.depthFt - o.casedFt < 20) return null;
   // What he sees, blurred by how well he reads a hole.
   const sand = o.openSandFt * (1 + (noise - 0.5) * (1 - a.judgement) * 1.4);

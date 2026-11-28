@@ -32,7 +32,7 @@ import { ACCRUAL_UNITS, RATE_PERCENT, BORROW_STEP_CENTS, creditLimitCents, dayAc
 import { CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, contractOffered, recoveryPaths, type Position } from "../company/recovery";
 import { candidatesFor, dayRateCents, emptyCrew, emptyRecord, type Driller, type DrillerRecord } from "../company/crew";
 import { abilityOf } from "../hidden/drillers";
-import { assess, type Advice, type Observations } from "../company/judgement";
+import { assess, noFootage, type Advice, type Observations } from "../company/judgement";
 import { MAX_NOTES, type DeclineMemo, type DrillerNote, type Recommendation } from "../company/crew";
 import { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, PIPE, pullDays, SALVAGE, salvageFraction, stringCostCents, waterCut, type DriveJob } from "../company/casing";
 import { seatSeals } from "../hidden/casing";
@@ -167,6 +167,9 @@ function bail(ctx: Ctx, w: Well): void {
     topFt: Math.round(w.lastBailFt), baseFt: Math.round(w.depthFt), ...said, call, ...(gyp ? { gypsum: true } : {}), ...(sheen ? { sheen: true } : {}),
   };
   if (sample.baseFt > sample.topFt) st.samples.push(sample);
+  // Bails from about the same bottom: a run that ends only when the hole is 5 ft deeper than where it began.
+  if (!w.noHole || w.depthFt > w.noHole.fromFt + NO_HOLE_FT) w.noHole = { fromFt: w.depthFt, at: ctx.now, bails: 0 };
+  else w.noHole.bails++;
   observeStrings(ctx, w);
   // How much sand came in beyond the cuttings since the last bail: the crew sees it in the bailer.
   const hours = Math.max(0.5, (ctx.now - (w.lastBailAt ?? w.spudAt)) / 60);
@@ -355,6 +358,7 @@ function setDrive(ctx: Ctx, w: Well, parted: boolean, quiet = false): void {
   const pipe = PIPE[d.size]!.name;
   const seatCall = seatCallAt(st, w, shoe);
   w.strings.push({ size: d.size, seatFt: shoe, costCents: cost, setAt: ctx.now, seatCall, observed: "pending", pulled: false, method: "driven", drivenFt: Math.round(d.drivenFt), damage: parted ? "parted" : null });
+  w.noHole = null;
   recordOf(st, w).strings++;
   w.drive = null;
   w.casedFt = shoe;
@@ -423,6 +427,7 @@ function observe(st: OperationsState, w: Well, now: number): Observations {
     driveHead: st.tools.driveHead,
     nextDriveCents: driveEstimateCents(st, w) + (st.tools.driveHead ? 0 : DRIVE.headCents),
     swageCents: DRIVE.swageCents,
+    noHole: w.noHole ? { bails: w.noHole.bails, days: (now - w.noHole.at) / MINUTES_PER_DAY } : { bails: 0, days: 0 },
     ...groundOf(st, w, own, now),
   };
 }
@@ -456,11 +461,16 @@ function lastShow(own: readonly SampleEvidence[]): Observations["lastShow"] {
 }
 
 /** The circumstances a recommendation was made in, to tell when they have materially changed. */
-function circumstances(st: OperationsState, w: Well): DeclineMemo {
+function circumstances(st: OperationsState, w: Well, t: number): DeclineMemo {
   // Cash in hand, as he judges it: credit counts only once it is borrowed.
   const capital = available(st);
-  return { depthFt: w.depthFt, openSandFt: w.openSandFt, strings: w.strings.length, stuckCount: w.fishCount + (w.status === "stuck" ? 1 : 0), capitalCents: capital, drivenFt: w.drive?.drivenFt ?? 0 };
+  return { depthFt: w.depthFt, openSandFt: w.openSandFt, strings: w.strings.length, stuckCount: w.fishCount + (w.status === "stuck" ? 1 : 0), capitalCents: capital, drivenFt: w.drive?.drivenFt ?? 0, t };
 }
+
+/** Hole made, within a run of bails, that still counts as "no hole" (ft): the bailer line shows no more. */
+const NO_HOLE_FT = 5;
+/** Told to keep at a hole that makes no footage, he says so again after a week of it. */
+export const STALL_RAISE_AGAIN_DAYS = 7;
 
 /** A declined recommendation stays declined until the hole has changed enough to matter. */
 function stillDeclined(m: DeclineMemo | undefined, now: DeclineMemo, kind: Advice["kind"]): boolean {
@@ -470,6 +480,8 @@ function stillDeclined(m: DeclineMemo | undefined, now: DeclineMemo, kind: Advic
   if (kind === "setdrive") return (now.drivenFt ?? 0) < (m.drivenFt ?? 0) + 15;
   // Told once to drill on, he raises money again only when the cash in hand has fallen by a third, or the hole is 300 ft deeper.
   if (kind === "quit" || kind === "decide") return now.depthFt < m.depthFt + 300 && (now.capitalCents ?? 0) > (m.capitalCents ?? 0) * (2 / 3);
+  // Told to keep bailing a hole that makes no hole: until it makes hole, or a week has gone by.
+  if (kind === "stalled") return now.depthFt < m.depthFt + 5 && m.strings === now.strings && (now.t ?? 0) - (m.t ?? 0) < STALL_RAISE_AGAIN_DAYS * MINUTES_PER_DAY;
   return m.stuckCount === now.stuckCount && m.strings === now.strings;
 }
 
@@ -477,9 +489,40 @@ function decline(ctx: Ctx, r: Recommendation): void {
   const st = S(ctx);
   const w = st.well;
   st.crew.pending = null;
-  if (w) st.crew.declined[r.kind] = circumstances(st, w);
+  if (w) st.crew.declined[r.kind] = circumstances(st, w, ctx.now);
   if (r.kind === "setdrive" && w?.drive) w.drive.pounding = true;
-  note(ctx, r.wellId, "advice", r.kind === "case" ? "No pipe, then. I'll drill on." : r.kind === "drive" ? "No drive pipe, then. I'll drill on." : r.kind === "setdrive" ? "Drive on, then. I'll keep the maul going." : r.kind === "fish" ? "No fishing job, then." : "We'll keep at it, then.");
+  note(ctx, r.wellId, "advice", r.kind === "case" ? "No pipe, then. I'll drill on." : r.kind === "drive" ? "No drive pipe, then. I'll drill on." : r.kind === "setdrive" ? "Drive on, then. I'll keep the maul going." : r.kind === "fish" ? "No fishing job, then." : r.kind === "stalled" ? "We'll keep bailing, then." : "We'll keep at it, then.");
+}
+
+/** Short jobs that pipe waits for: the bailer run, the bit dressed. */
+const SHORT_JOBS: readonly Operation[] = ["bail", "dress"];
+
+/**
+ * Pipe agreed or ordered while the bailer is in the hole (or the bit being dressed) waits for that
+ * job: in running sand the rig is bailing nearly all the time. True when it has been put off.
+ */
+function afterThisJob(ctx: Ctx, w: Well, kind: "case" | "drive"): boolean {
+  if (!w.busy || !SHORT_JOBS.includes(w.busy.op) || w.status !== "drilling" || w.drive) return false;
+  S(ctx).crew.agreed = { kind, wellId: w.id };
+  const job = w.busy.op === "bail" ? "the bailer is out of the hole" : "the bit is dressed";
+  note(ctx, w.id, "acted", `${kind === "case" ? "Running the pipe" : "Driving the pipe"} as soon as ${job}.`);
+  return true;
+}
+
+/** Do the pipe job put off for the bailer, now that it is done; if it can no longer be done, say why. */
+function doAgreed(ctx: Ctx, w: Well): void {
+  const st = S(ctx);
+  const a = st.crew.agreed!;
+  st.crew.agreed = null;
+  if (a.wellId !== w.id || w.status !== "drilling") return;
+  try {
+    if (a.kind === "case") caseNow(ctx, w);
+    else { buyDriveHead(ctx); driveNow(ctx, w); }
+    note(ctx, w.id, "acted", a.kind === "case" ? "Running the pipe, as agreed." : "Putting the drive head on, as agreed.");
+  } catch (err) {
+    if (!(err instanceof CommandRejected)) throw err;
+    notice(ctx, `${st.crew.driller.name} could not ${a.kind === "case" ? "run the pipe" : "drive the pipe"}: ${err.message}`);
+  }
 }
 
 /** The recovery reserve: his own spending never leaves less than this in hand. */
@@ -501,9 +544,16 @@ function consult(ctx: Ctx, w: Well): void {
   if (!w.auto || w.busy || (status !== "drilling" && status !== "stuck")) return;
   const a = abilityOf(ctx.seed, crew.driller.id);
   const bucket = Math.floor(w.depthFt / 25);
-  const advice = assess(observe(st, w, ctx.now), a, crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
+  const seen = observe(st, w, ctx.now);
+  let advice = assess(seen, a, crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
   if (!advice) return;
-  if (stillDeclined(crew.declined[advice.kind], circumstances(st, w), advice.kind)) return;
+  const now = circumstances(st, w, ctx.now);
+  if (stillDeclined(crew.declined[advice.kind], now, advice.kind)) {
+    // A remedy declined does not silence a hole that makes no footage.
+    const stall = advice.kind === "stalled" ? null : noFootage(seen, a, crew.driller.temperament);
+    if (!stall || stillDeclined(crew.declined.stalled, now, "stalled")) return;
+    advice = stall;
+  }
   // Trusted to judge: act within this month's budget, never below the recovery reserve.
   const c = toCalendar(ctx.now), month = c.year * 12 + (c.month - 1);
   if (crew.orders.month !== month) { crew.orders.month = month; crew.orders.spentCents = 0; }
@@ -699,6 +749,7 @@ function complete(ctx: Ctx, w: Well, op: Operation): void {
       const seatCall = seatCallAt(st, w, seatFt);
       pay(st.ledger, ctx.now, "drilling", `Ran the ${PIPE[size]!.name} casing to ${seatFt} ft in the ${w.name}${hung ? ", where it hung up" : seatCall ? `, landed in ${seatCall.split(",")[0]}` : ""}`, "drilling", cost, { wellId: w.id, surveyId: w.surveyId });
       w.strings.push({ size, seatFt, costCents: cost, setAt: ctx.now, seatCall, observed: "pending", pulled: false, ...(hung ? { hung: true } : {}) });
+      w.noHole = null;
       recordOf(st, w).strings++;
       // Mechanical: the pipe holds up every wall above its shoe. Hydraulic: only a seal stops the leak beneath.
       w.casedFt = seatFt;
@@ -1166,7 +1217,7 @@ export const rig: System<Json> = {
       }
       st.accrued.ticks++;
       const before = w.depthFt;
-      if (w.busy && ctx.now >= w.busy.until) complete(ctx, w, w.busy.op);
+      if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy) doAgreed(ctx, w); }
       else if (!w.busy && w.status === "drilling") (w.drive ? driveTick : drill)(ctx, w);
       guard(ctx, w, before);
       consult(ctx, w);
@@ -1333,10 +1384,12 @@ export const rig: System<Json> = {
       startOp(ctx, w, "dress");
     },
     "rig.case"(ctx) {
-      caseNow(ctx, well(ctx));
+      const w = well(ctx);
+      if (!afterThisJob(ctx, w, "case")) caseNow(ctx, w);
     },
     "rig.drive"(ctx) {
-      driveNow(ctx, well(ctx));
+      const w = well(ctx);
+      if (!afterThisJob(ctx, w, "drive")) driveNow(ctx, w);
     },
     "rig.setDrive"(ctx) {
       const w = well(ctx);
@@ -1358,13 +1411,16 @@ export const rig: System<Json> = {
       const st = S(ctx);
       const r = st.crew.pending;
       if (!r || r.id !== (c.payload as { id?: number })?.id) throw new CommandRejected("He has nothing waiting on you.");
-      st.crew.pending = null;
       const w = well(ctx);
+      // Agreed while the bailer is in the hole: he does it as soon as it is out. Otherwise, if it
+      // cannot be done, the advice stays where it was, waiting on you.
+      if ((r.kind === "case" || r.kind === "drive") && afterThisJob(ctx, w, r.kind)) { st.crew.pending = null; return; }
       if (r.kind === "case") caseNow(ctx, w);
       else if (r.kind === "drive") { buyDriveHead(ctx); driveNow(ctx, w); }
       else if (r.kind === "setdrive") { if (!w.drive) throw new CommandRejected("No pipe is being driven."); setDrive(ctx, w, false); }
       else if (r.kind === "fish") fishNow(ctx, w);
-      else finish(ctx, w, "dry", r.kind === "quit" ? `The ${w.name} is plugged at ${Math.round(w.depthFt)} ft to save the company's money.` : r.kind === "decide" ? `The ${w.name} is plugged at ${Math.round(w.depthFt)} ft: the company chose to keep its money.` : `The ${w.name} is plugged and abandoned at ${Math.round(w.depthFt)} ft.`);
+      else finish(ctx, w, "dry", r.kind === "quit" ? `The ${w.name} is plugged at ${Math.round(w.depthFt)} ft to save the company's money.` : r.kind === "decide" ? `The ${w.name} is plugged at ${Math.round(w.depthFt)} ft: the company chose to keep its money.` : r.kind === "stalled" ? `The ${w.name} is plugged and abandoned at ${Math.round(w.depthFt)} ft, where no hole could be made.` : `The ${w.name} is plugged and abandoned at ${Math.round(w.depthFt)} ft.`);
+      st.crew.pending = null;
       note(ctx, w.id, "acted", r.kind === "case" ? "Running the pipe, as agreed." : r.kind === "drive" ? "Putting the drive head on, as agreed." : r.kind === "setdrive" ? "Setting it here, as agreed." : r.kind === "fish" ? (w.collapse ? "Rigging the swage, as agreed." : "Rigging the jars, as agreed.") : "Plugging the hole, as agreed.");
     },
     "crew.decline"(ctx, c: Command) {

@@ -56,6 +56,13 @@ export interface Well {
   collapse?: { atFt: number; attempts: number } | null;
   /** Sand the bailer brought up beyond the cuttings, per hour since the bail before (ft/hour): what the crew sees of sand running in. */
   lastInflow?: number;
+  /**
+   * A run of bails from about the same bottom: where it began (ft), when, and how many bails since.
+   * The crew sees it on the bailer line: it goes down to the same mark and comes back with sand
+   * that has run in. A new run starts when the hole is 5 ft deeper than where this one began, or
+   * when a string is set.
+   */
+  noHole?: { fromFt: number; at: number; bails: number } | null;
   /** When the hole was last bailed, and the sand come in since (ft). */
   lastBailAt?: number;
   sandInFt?: number;

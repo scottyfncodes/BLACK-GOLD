@@ -173,6 +173,7 @@ function drillOut(w: WorldState): void {
     const r = gameEngine.advance(w, w.time + 2 * DAY, { stopOnInterrupt: true });
     if (!active(w)) break;
     const well = ops(w).well!;
+    if (process.env.TRACE && k % 3 === 0 && w.time - since > 2 * DAY) { const x = well as unknown as { noHole?: unknown; strings: unknown[]; lastInflow?: number; busy: unknown; openSandFt: number; casedFt: number }; console.log(Math.round((w.time - since) / DAY), Math.round(well.depthFt), JSON.stringify(x.noHole), x.strings.length, x.lastInflow, JSON.stringify(x.busy), Math.round(x.openSandFt), x.casedFt, ops(w).cash, JSON.stringify((ops(w).crew as unknown as { declined: unknown }).declined), r.events.filter((e) => e.type === "driller.advice").map((e) => (e.data as { kind: string }).kind).join(",")); }
     if (well.depthFt > deepest + 0.5) { deepest = well.depthFt; since = w.time; }
     else if (w.time - since > STALL_DAYS * DAY && !ops(w).crew.pending) { stalls.holes++; stalls.daysBurnt += (w.time - since) / DAY; cmd(w, "rig.abandon"); break; }
     const ex = expectAt(w, well.x, well.y);
@@ -483,6 +484,7 @@ function measure(w: WorldState, t0: number, holes: { x: number; y: number }[]) {
 function seedsFor(): string[] {
   const seeds: string[] = [];
   for (let i = 0; seeds.length < N && i < N * 3; i++) if (printedMap(seedN(i)).hills[0]) seeds.push(seedN(i));
+  if (process.env.SEED) return [process.env.SEED];
   return seeds.filter((_, i) => i % SHARDS === SHARD);
 }
 
