@@ -332,7 +332,8 @@ function readerChoice(w: WorldState, sites: Site[], tried: Site[], follow: Map<s
   const producers = ops(w).production.producers;
   const mine = (p: { x: number; y: number }) => producers.some((q) => dist(q, p) < OWN_FIELD_KM);
   const allHoles = rises.flatMap((r) => r.holes);
-  const free = (p: { x: number; y: number }) => surveyAt(p.x, p.y) && !tried.some((t) => dist(t, p) < 0.25) && !allHoles.some((h) => dist(h, p) < 0.25);
+  // Not on top of a hole already drilled (a deeper test goes beside the hole it finishes).
+  const free = (p: { x: number; y: number }, beside?: { x: number; y: number }) => surveyAt(p.x, p.y) && !tried.some((t) => t !== beside && dist(t, p) < (beside && dist(t, beside) < 0.05 ? 0.05 : 0.25)) && !allHoles.some((h) => dist(h, p) < (beside && dist(h, beside) < 0.05 ? 0.05 : 0.25));
   const out: { site: Site; kind: ReaderKind; rise: Rise; pri: number }[] = [];
   for (const r of rises) {
     if (mine(r) || r.status === "oil") continue;
@@ -350,7 +351,7 @@ function readerChoice(w: WorldState, sites: Site[], tried: Site[], follow: Map<s
     if (unfinished && n < 1) {
       const d = Math.hypot(unfinished.x - r.x, unfinished.y - r.y) || 1;
       const p = d > 0.15 ? at(unfinished.x + ((r.x - unfinished.x) / d) * 0.12, unfinished.y + ((r.y - unfinished.y) / d) * 0.12) : at(unfinished.x + 0.12, unfinished.y);
-      if (free(p)) { out.push({ site: p, kind: "deeper", rise: r, pri: score + 0.5 }); continue; }
+      if (free(p, unfinished)) { out.push({ site: p, kind: "deeper", rise: r, pri: score + 0.5 }); continue; }
     }
     // Holes only off the rock: back toward the crest, once.
     if (!r.holes.some((h) => h.rockFt !== null) && r.holes.some((h) => h.test === "past" && h.from === "own") && n < 1 && free(at(r.x, r.y))) { out.push({ site: at(r.x, r.y), kind: "crest", rise: r, pri: score }); continue; }

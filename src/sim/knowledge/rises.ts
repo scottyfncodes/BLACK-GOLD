@@ -239,7 +239,7 @@ function caseOf(r: Omit<Rise, "holes" | "crest" | "edge" | "status" | "seen" | "
   const showing = tests.filter((h) => h.result === "dry" && (h.shows.some((s) => s.kind === "oil" || s.kind === "gas") || h.sheenFt !== null));
   for (const h of showing) {
     const what = h.shows.some((s) => s.kind === "oil") ? "a show of oil" : h.shows.some((s) => s.kind === "gas") ? "a show of gas" : `a rainbow of oil on the bailer water at ${ft(h.sheenFt!)} ft`;
-    read.push(h.rockFt === null ? `Off the rock, the ${h.name} brought up ${what}: oil has moved through the sands there, or it was a stray film.` : `The ${h.name} brought up ${what}, though it found no oil: oil may lie not far off, in the rock or the sands beside it, or it was a stray film.`);
+    read.push(h.test === "past" ? `Off the rock, the ${h.name} brought up ${what}: oil has moved through the sands there, or it was a stray film.` : `The ${h.name} brought up ${what}, though it found no oil: oil may lie not far off, in the rock or the sands beside it, or it was a stray film.`);
   }
   const flankShow = showing[0];
   // What speaks the other way: kept, not weighed away.
