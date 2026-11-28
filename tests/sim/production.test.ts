@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { baseRateCents } from "../../src/sim/company/haul";
 import { CAMPAIGN_START, fromCalendar, gameEngine, MINUTES_PER_DAY, operationsOf, startOfNextMonth, type WorldState } from "../../src/sim";
 import { canonicalJson } from "../../src/sim/core/hash";
 import { recompute } from "../../src/sim/company/ledger";
-import { HAULING_CENTS, oilPriceCents } from "../../src/sim/company/production";
-import { flowToday, type FieldState } from "../../src/sim/hidden/reservoir";
+import { oilPriceCents } from "../../src/sim/company/production";
 import { creditLimitCents } from "../../src/sim/company/bank";
 import { columnAt, generateGeology, isCharged } from "../../src/sim/geology/truth/model";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
@@ -95,11 +95,21 @@ describe("production", () => {
       const price = oilPriceCents(sale.t - 1);
       expect(gross % price).toBe(0);
       const bbl = gross / price;
+      // M10a: hauled at the going rate from the well, never less than its base rate nor more than four times it.
       const hauling = ops(w).ledger.entries.find((e) => e.t === sale.t && e.memo.startsWith("Hauling"))!;
-      expect(hauling.lines.find((l) => l.account === "hauling")!.cents).toBe(bbl * HAULING_CENTS);
+      const haul = hauling.lines.find((l) => l.account === "hauling")!.cents;
+      const p = ops(w).production.producers[0]!;
+      const base = baseRateCents(p.x, p.y);
+      expect(haul).toBeGreaterThanOrEqual(Math.floor(bbl * base) - bbl);
+      expect(haul).toBeLessThanOrEqual(Math.ceil(bbl * base * 4) + bbl);
       const royalty = ops(w).ledger.entries.find((e) => e.t === sale.t && e.memo.startsWith("Royalty"))!;
       expect(royalty.lines.find((l) => l.account === "royalty")!.cents).toBe(Math.round(gross / 8));
     }
+    // The month's account matches the books: production, sales and money apart.
+    const m = ops(w).production.producers[0]!.lastMonth!;
+    const last = sales.at(-1)!;
+    expect(-last.lines.find((l) => l.account === "oilSales")!.cents).toBe(m.grossCents);
+    expect(ops(w).ledger.entries.find((e) => e.t === last.t && e.memo.startsWith("Hauling"))!.lines.find((l) => l.account === "hauling")!.cents).toBe(m.haulCents);
     expect(recompute(ops(w).ledger)).toEqual(ops(w).ledger.balances);
   });
 
@@ -110,14 +120,16 @@ describe("production", () => {
     const now = w.time;
     let boundary = fromCalendar(1890, 1, 1);
     while (boundary <= now + 2 * MINUTES_PER_DAY) boundary = startOfNextMonth(boundary);
-    gameEngine.advance(w, boundary - 1);
-    const p = ops(w).production.producers[0]!;
-    const field = (w.systems.operations as unknown as { field: FieldState }).field;
-    const expected = p.monthBbl + Math.floor(flowToday(field, field.taps.find((t) => t.wellId === p.wellId)!) * (1 - p.waterCut));
+    // The barrels made from one month's start to the next, the last day included, are that month's sale.
+    const start = (() => { let b = fromCalendar(1890, 1, 1); while (startOfNextMonth(b) < boundary) b = startOfNextMonth(b); return b; })();
+    gameEngine.advance(w, Math.max(w.time, start));
+    const cumAt = ops(w).production.producers[0]!.cumBbl - (start > now ? 0 : ops(w).production.producers[0]!.monthBbl);
     gameEngine.advance(w, boundary);
+    const p = ops(w).production.producers[0]!;
     const sale = ops(w).ledger.entries.filter((e) => e.memo.startsWith("Oil sold")).at(-1)!;
     expect(sale.t).toBe(boundary);
-    expect(-sale.lines.find((l) => l.account === "oilSales")!.cents).toBe(expected * oilPriceCents(boundary - 1));
+    expect(p.months.at(-1)).toBe(p.cumBbl - cumAt);
+    expect(-sale.lines.find((l) => l.account === "oilSales")!.cents).toBe(p.months.at(-1)! * oilPriceCents(boundary - 1));
   });
 
   it("gives identical books however time is stepped, including a two-year jump", () => {
@@ -131,8 +143,11 @@ describe("production", () => {
     const a = run(730 * MINUTES_PER_DAY), b = run(MINUTES_PER_DAY), c = run(4321);
     expect(canonicalJson(ops(b).ledger)).toBe(canonicalJson(ops(a).ledger));
     expect(canonicalJson(ops(c).production)).toBe(canonicalJson(ops(a).production));
-    // Two years of sales, each month, and the lease held by production all along.
-    expect(ops(a).ledger.entries.filter((e) => e.memo.startsWith("Oil sold")).length).toBeGreaterThanOrEqual(23);
+    // A sale every month the well made oil (open to the market it drains in months, as Gulf Coast wells did),
+    // and the lease held by production all along.
+    const months = ops(a).production.producers[0]!.months;
+    expect(ops(a).ledger.entries.filter((e) => e.memo.startsWith("Oil sold")).length).toBe(months.filter((m) => m > 0).length);
+    expect(months.filter((m) => m > 0).length).toBeGreaterThanOrEqual(6);
     const lease = ops(a).leases.leases[0]!;
     expect(lease.status).toBe("active");
     expect(lease.renewals).toBeGreaterThanOrEqual(1);

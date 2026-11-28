@@ -83,6 +83,31 @@ export function drawDay(field: FieldState): Record<string, number> {
   return out;
 }
 
+/** What a well could flow today, open, with nothing to stop it but its tank (M10a: the market hauls what it can). */
+export function potentialToday(field: FieldState, tap: Tap): number {
+  const tank = field.tanks[tap.tank]!;
+  const left = Math.max(0, tank.originalBbl - tank.drawnBbl);
+  return Math.min(left, Math.floor((tap.q0 * left) / tank.originalBbl));
+}
+
+/**
+ * One day of the market's field: each well asks for what it is let flow (whole barrels), and all
+ * are drawn together exactly as drawDay draws them (a tank's shortfall shared in proportion).
+ */
+export function drawWanted(field: FieldState, wants: Record<string, number>): Record<string, number> {
+  const want = field.taps.map((t) => ({ t, q: Math.max(0, Math.floor(wants[t.wellId] ?? 0)) }));
+  const byTank: Record<string, number> = {};
+  for (const { t, q } of want) byTank[t.tank] = (byTank[t.tank] ?? 0) + q;
+  const out: Record<string, number> = {};
+  for (const { t, q } of want) {
+    const tank = field.tanks[t.tank]!;
+    const left = Math.max(0, tank.originalBbl - tank.drawnBbl), asked = byTank[t.tank]!;
+    out[t.wellId] = asked <= left ? q : Math.floor((q * left) / asked);
+  }
+  for (const { t } of want) field.tanks[t.tank]!.drawnBbl += out[t.wellId]!;
+  return out;
+}
+
 /** Draw a day's flow from a well's tank. Never more than is left. */
 export function draw(field: FieldState, tap: Tap, bbl: number): number {
   const tank = field.tanks[tap.tank]!;

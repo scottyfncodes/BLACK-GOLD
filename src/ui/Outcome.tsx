@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { formatDate, randomSeed, type GameRuntime, type Snapshot } from "../app/runtime";
 import { endAccount } from "./endAccount";
-import { CAMPAIGN_START, HAUL_LIMIT_BBL, MINUTES_PER_DAY, netPerBarrelCents, ROYALTY, wholeFeet, type Category } from "../sim";
+import { CAMPAIGN_START, haulQuote, MINUTES_PER_DAY, ROYALTY, wholeFeet, type Category } from "../sim";
 
 /**
  * The campaign's two verdicts, said plainly: the first producing well (the goal met), and the
@@ -43,7 +43,10 @@ export function FirstOil({ runtime, snap }: { runtime: GameRuntime; snap: Snapsh
   const wells = snap.ops.past.length + (snap.ops.well ? 1 : 0);
   const days = o.firstOilAt !== null ? Math.round((o.firstOilAt - CAMPAIGN_START) / MINUTES_PER_DAY) : 0;
   const price = snap.ops.oilPriceCents;
-  const net = netPerBarrelCents(price, ROYALTY);
+  const first = snap.ops.production.producers.find((p) => p.name === o.firstOilWell);
+  const c = snap.ops.haul?.contract;
+  const rate = c ? c.centsPerBbl : first ? Math.round(haulQuote(first.x, first.y, snap.ops.haul).cents) : 20;
+  const net = Math.round(price * (1 - ROYALTY)) - rate;
   const spent = spentBy(snap).reduce((a, s) => a + s.cents, 0);
   const close = () => runtime.dismissMilestone();
   return (
@@ -59,7 +62,7 @@ export function FirstOil({ runtime, snap }: { runtime: GameRuntime; snap: Snapsh
             <div><dt>Wells drilled</dt><dd>{wells}</dd></div>
             <div><dt>Spent to get here</dt><dd>{usd(spent)}</dd></div>
           </dl>
-          <p class="meta">Crude fetches {price}¢ a barrel at the railhead this year, and the price moves from year to year. Wagons carry up to {HAUL_LIMIT_BBL} barrels a day: about {usd(HAUL_LIMIT_BBL * 30 * net)} a month after hauling and the owner's royalty at this year's price, while the well flows. What the company becomes now is up to you.</p>
+          <p class="meta">Crude fetches {price}¢ a barrel at the railhead this year, and the price moves from year to year. {c ? `A standing contract hauls up to ${c.bblPerWellDay} barrels a day from each well at ${c.centsPerBbl}¢.` : `The field's teams haul it at about ${rate}¢ a barrel from here, as many barrels as they can carry.`} That leaves about {net}¢ a barrel after hauling and the owner's royalty. What the well makes, what it sells and what hauling costs are kept apart in the field notes. What the company becomes now is up to you.</p>
           <div class="row"><button type="button" class="button button-primary" data-testid="carry-on" onClick={close}>Carry on</button></div>
         </div>
       )}

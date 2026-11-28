@@ -68,7 +68,9 @@ describe("what the UI can read of production (M8a)", () => {
     const view = operationsOf(w) as unknown as Record<string, unknown>;
     expect(view).not.toHaveProperty("field");
     for (const p of operationsOf(w).production.producers) {
-      expect(Object.keys(p).sort()).toEqual(["cumBbl", "firstDayBbl", "lastDayBbl", "monthBbl", "months", "name", "since", "surveyId", "waterCut", "wellId", "x", "y"]);
+      // M10a adds the well's own month account: what it could flow open, what was held back, what hauling cost.
+      // Still the company's own barrels only: no tank, no reserve, no neighbour.
+      expect(Object.keys(p).sort()).toEqual(["cumBbl", "firstDayBbl", "lastDayBbl", "lastMonth", "lastPotentialBbl", "lastRateCents", "monthBbl", "monthChokedBbl", "monthHaulCents", "monthPotentialBbl", "monthShortBbl", "months", "name", "since", "surveyId", "waterCut", "wellId", "x", "y"]);
     }
     expect(Object.keys(operationsOf(w).production)).toEqual(["producers"]);
   });

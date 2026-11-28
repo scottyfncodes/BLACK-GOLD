@@ -54,18 +54,18 @@ describe("save format", () => {
     const current = freshSaveText();
     const seen: number[] = [];
     const migrations: Record<number, Migration> = {
-      9: (w) => (seen.push(9), { ...w, systems: { ...(w.systems as object), weather: null } }),
-      10: (w) => (seen.push(10), { ...w, renamedInV4: true }),
+      10: (w) => (seen.push(10), { ...w, systems: { ...(w.systems as object), weather: null } }),
+      11: (w) => (seen.push(11), { ...w, renamedInV4: true }),
     };
-    const out = decodeSave(current, gameEngine, migrations, 11);
-    expect(seen).toEqual([9, 10]);
-    expect(out.schemaVersion).toBe(11);
+    const out = decodeSave(current, gameEngine, migrations, 12);
+    expect(seen).toEqual([10, 11]);
+    expect(out.schemaVersion).toBe(12);
     expect(out.world.systems.weather).toBeNull();
     expect((out.world as unknown as Record<string, unknown>).renamedInV4).toBe(true);
   });
 
   it("refuses to load when a migration is missing", () => {
-    expect(() => decodeSave(freshSaveText(), gameEngine, {}, 10)).toThrow(/No migration from schema 9 to 10/);
+    expect(() => decodeSave(freshSaveText(), gameEngine, {}, 11)).toThrow(/No migration from schema 10 to 11/);
   });
 });
 

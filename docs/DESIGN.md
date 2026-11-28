@@ -3,6 +3,12 @@
 > Lead design, simulation architecture and technical direction for the first build.
 > This document turns the master prompt into decisions. Where it disagrees with the prompt, it says so and explains why.
 
+> **Design principle: earned failure, not guaranteed success.**
+> Black Gold does not guarantee success, but failure should be intelligible. A player should have
+> sufficient actionable evidence to distinguish poor decisions, unavoidable geological uncertainty,
+> and economically rational abandonment. Do not reveal hidden geological information to accomplish this.
+> The objective is earned failure, not guaranteed success.
+
 **Contents**
 
 1. [Critical evaluation](#1-critical-evaluation)
@@ -288,7 +294,7 @@ News of a discovery spreads by distance and time. Lease asking prices on nearby 
 - **Costs:** lease bonus per acre, **1/8 royalty** (the historical standard), rig purchase or hire, derrick construction (timber plus rig-builder days), wages per tour (driller and tool dresser, the historical two-man cable-tool crew), fuel and water for the boiler, casing per foot, and fishing jobs.
 - **Lease terms:** primary term with a **drill-or-pay delay rental** clause. An undrilled lease either costs money or lapses, which creates real time pressure.
 - **Oil price:** one regional market. `price = basePrice · (demand / supply)^(−1/ε)` with slow-moving demand and supply from *every* well in the region (yours plus the Rush). A big field genuinely crashes the price.
-- **Transport bottleneck:** the oil has to get to the railhead at Beaumont. Without storage you lose oil from earthen pits (evaporation, fire, seepage). Options: wooden tanks, teamster wagons (costly per barrel), or a pipeline (capital-heavy). Field price equals the railhead price minus transport cost. This makes infrastructure matter from the first barrel.
+- **Transport bottleneck (as built, M10a):** the oil has to get to the railhead at Beaumont by the field's teams, shared with every operator. A barrel's haul costs a charge per barrel plus wagon freight by the mile (a provisional gameplay calibration, not a documented Texas rate), rising when the teams are short; what the teams cannot carry, or would carry only at more than the oil fetches, stays in the ground, where neighbours on the same pool may draw it. Wells can be pinched in or shut in with no cost but that. Purchasers' gathering lines follow in M10b. Pits and tanks are deferred to the flush era (1901), on the documented evidence (M10-PLAN §7b).
 - **Finance:** a bank loan against proven reserves, so discovering oil literally raises your credit limit. Interest accrues monthly. Default leads to repossession.
 
 *Left out for now:* stock markets, multiple commodities, refining, taxes beyond a flat figure, inflation, M&A.
