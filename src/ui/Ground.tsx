@@ -25,7 +25,7 @@ export function riseOf(snap: Snapshot, surveyId: string): { x: number; y: number
 export function GroundReading({ snap, surveyId }: { snap: Snapshot; surveyId: string }) {
   const at = riseOf(snap, surveyId);
   const r = readSpot(snap.knowledge.evidence, at.x, at.y);
-  if (!r.expect && !r.rockDry) return null;
+  if (!r.expect && !r.rockDry && !r.offRock) return null;
   const e = r.expect;
   return (
     <div class="reading" data-testid="reading">
@@ -36,6 +36,7 @@ export function GroundReading({ snap, surveyId }: { snap: Snapshot; surveyId: st
           {e.source === "geologist" ? "On the geologist's reading of the rise: a guess from the lie of the land." : e.source === "settler" ? `Because ${e.basis}: a settler's memory, not a log.` : `Because ${e.basis}: our own log.`}
         </p>
       )}
+      {r.offRock && <p data-testid="off-rock">Off the rock, by our reading: {r.offRock}. Rock is not to be looked for here at the crest's depth.</p>}
       {r.rockDry && <p class="red">No oil in the rock here, by our reading: {r.rockDry}.</p>}
       <p class="empty">Rock is no promise of oil. Where oil is found in this country, it is in that rock or in the sands against its flanks.</p>
     </div>

@@ -49,7 +49,7 @@ export function accountOf(st: OperationsState, w: Well, result: AccountEvidence[
   if (shows.length) proved.push(`Shows: ${shows.map((x) => `${showWords[x.kind]} at ${ftw(x.ft)} ft`).join("; ")}.`);
   if (w.strings.length) proved.push(`${w.strings.length} string${w.strings.length > 1 ? "s" : ""} of pipe; the deepest shoe at ${ftw(w.casedFt)} ft.`);
   if (rockDry && openRock) suggests.push(`The rock was open, full of sulphur water, and gave no oil from its top to the salt. Oil that came to this rise would likely have gathered in rock like that: this tells against oil anywhere on the rise. That is a reading, not a proof.`);
-  else if (rockDry) suggests.push(`The rock was tight, hard and dry from its top to the salt: it could hold nothing either way. It tells nothing of the sands on the flanks, where oil may lie against the salt.`);
+  else if (rockDry) suggests.push(`The rock was tight, hard and dry from its top to the salt: it could hold nothing either way. It tells nothing of the sands on the flanks, where oil may lie against the salt. That is a reading, not a proof.`);
   if (saltFt !== null) suggests.push("Nobody has found anything under the salt in this country: a hole in the salt is finished.");
   if (sheen && result === "dry") suggests.push(`The rainbow at ${ftw(sheen.baseFt)} ft may mean oil not far below ${ftw(deepest)} ft, or it was a stray film from the clays.`);
   if (!rock && gyp) suggests.push(`Chips of gypsum from about ${ftw(gyp.baseFt)} ft: rock may lie not far below ${ftw(deepest)} ft, or the chips were the clay's own.`);

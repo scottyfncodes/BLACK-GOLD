@@ -21,7 +21,7 @@ const SETTLERS = ["Gilbert", "Hebert", "McKinley", "Broussard", "Sutton", "Dugat
 const cache = new Map<string, WaterWell[]>();
 
 export function waterWells(t: GeologyTruth): WaterWell[] {
-  const hit = cache.get(t.seed);
+  const hit = cache.get(`${t.seed}:${t.version}`);
   if (hit) return hit;
   const u = (...k: (string | number)[]) => rngUnit(t.seed, "wells", ...k);
   const n = 9 + Math.floor(u("n") * 4);
@@ -34,6 +34,6 @@ export function waterWells(t: GeologyTruth): WaterWell[] {
     const depth = Math.round(40 + u("depth", i) ** 1.3 * 140);
     out.push({ id: `well-${i}`, x, y, owner: SETTLERS[i % SETTLERS.length]!, year: 1874 + Math.floor(u("year", i) * 15), depth, log: columnAt(t, x, y, depth) });
   }
-  cache.set(t.seed, out);
+  cache.set(`${t.seed}:${t.version}`, out);
   return out;
 }

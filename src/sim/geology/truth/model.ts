@@ -12,7 +12,23 @@
 import { rngKey, rngUnit, type Seed } from "../../core/rng";
 import { SURVEYS } from "../../../content/geography/surveys";
 
-export const GEOLOGY_VERSION = 1;
+/**
+ * The geology this build makes new worlds with. A saved world keeps the version it was made with
+ * (its ground never changes under a campaign); every version listed here can still be generated.
+ *  1: the ground as built to M9a.
+ *  2: open caprock is patchy (M9a.1): on a charged dome, oil stands in the better-connected parts
+ *     of open caprock and sulphur water in the rest, so one dry crest hole in open rock can miss it.
+ */
+export const GEOLOGY_VERSION = 2;
+export const GEOLOGY_VERSIONS: readonly number[] = [1, 2];
+/** Which version of the ground each world (by seed) was made with; new worlds take GEOLOGY_VERSION. */
+const versions = new Map<Seed, number>();
+export function useGeologyVersion(seed: Seed, version: number): void {
+  if (!GEOLOGY_VERSIONS.includes(version)) throw new Error(`Unknown geology version ${version}`);
+  versions.set(seed, version);
+}
+/** Below this, open caprock on a charged dome stands full of sulphur water instead of oil (about 13% of it). */
+export const CAP_WATER = 0.25;
 
 export type Lithology = "clay" | "sand" | "gravel" | "caprock" | "salt";
 export type Fluid = "none" | "water" | "sulphurWater" | "gas" | "oil";
@@ -82,10 +98,11 @@ function surveyedBox(): [number, number, number, number] {
   return [Math.min(...xs) + 0.8, Math.min(...ys) + 0.8, Math.max(...xs) - 0.8, Math.max(...ys) - 0.8];
 }
 
-const cache = new Map<Seed, GeologyTruth>();
+const cache = new Map<string, GeologyTruth>();
 
 export function generateGeology(seed: Seed): GeologyTruth {
-  const hit = cache.get(seed);
+  const version = versions.get(seed) ?? GEOLOGY_VERSION;
+  const hit = cache.get(`${seed}:${version}`);
   if (hit) return hit;
   const u = (...k: (string | number)[]) => rngUnit(seed, "geology", ...k);
   const [x0, y0, x1, y1] = surveyedBox();
@@ -116,8 +133,8 @@ export function generateGeology(seed: Seed): GeologyTruth {
       charge: { fill: Math.min(1, maturity * efficiency), gasProne: u("gas", i) < 0.3 },
     });
   }
-  const truth: GeologyTruth = { version: GEOLOGY_VERSION, seed, domes };
-  cache.set(seed, truth);
+  const truth: GeologyTruth = { version, seed, domes };
+  cache.set(`${seed}:${version}`, truth);
   return truth;
 }
 
@@ -207,7 +224,9 @@ export function rockAt(t: GeologyTruth, x: number, y: number, depth: number): Ro
   if (hit && depth >= hit.dome.crest) {
     const d = hit.dome;
     if (depth < d.crest + d.capThickness) {
-      const trap = caprockTrap(d);
+      let trap = caprockTrap(d);
+      // Open caprock is patchy: in places the vugs hold sulphur water, not oil (version 2 on).
+      if (trap && t.version >= 2 && smooth(t.seed, x * 4 + 97, y * 4 + 31) < CAP_WATER) trap = undefined;
       let fluid: Fluid = d.cavernous ? "sulphurWater" : "none";
       if (trap && depth < trap.owc) fluid = depth < trap.goc ? "gas" : "oil";
       return { formation: "caprock", name: "Caprock (gypsum, anhydrite, limestone)", lithology: "caprock", fluid, ...(trap ? { trap } : {}) };

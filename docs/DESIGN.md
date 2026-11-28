@@ -1460,6 +1460,54 @@ Guardrails:
   - edge and round rules are crude;
   - the 21 structures with no surface sign remain out of scope (M9b, not started).
 
+**M9a.1, geological fallibility (as built, geology version 2)**
+
+*Why open, dry caprock never misled.* In geology version 1, open caprock on a charged dome always held oil at its top, and an uncharged dome held none on its flanks either. A crest hole in open rock that found only sulphur water was therefore perfect evidence of a barren dome: 0 misleading in 97 rises (M9a). Any honest exception has to come from the ground, and it necessarily removes some caprock oil.
+
+*Investigated (prototypes, 240 worlds).*
+
+| | Version 1 | Patchy open caprock, ~26% water | Flushed shallow caprock, 14% of domes |
+|---|---|---|---|
+| Open crest misled (reader) | 0% | 12–14% | 4% / 0% |
+| Disciplined first oil (M7) | 42 | 35 | 36 |
+
+*Decided and built: patchy open caprock, about one part in eight water.*
+- **The geology:** on a charged dome, oil stands in the better-connected parts of open caprock, and sulphur water in the rest. Caprock fields were erratic in fact. The pattern comes from a smooth field of the ground (`CAP_WATER = 0.25`, 13% of open caprock on charged domes), not from chance applied to the readings. Nothing is added: every spot that holds oil in version 2 held it in version 1.
+- **Saves:** the geology is versioned per world. New campaigns are made with version 2; a saved campaign keeps the ground it was made with. A save registers its version before any migration reads the ground, and an unknown version is refused.
+- **The readings:** one open, dry crest hole is "strong but one hole: open rock is patchy". Two or more that agree "say more than one".
+
+*The bracketed edge (0 discoveries in 41 holes, M9a).* Mostly a structural limitation, not geology:
+1. **The midpoint was a poor guess.** 31 of 34 edge holes landed over the salt: the bracket was wide, and the oily band against the salt is narrow (median 226 m). The scripted reader stops narrowing after three tries; a player need not.
+2. **Flank holes were judged by the crest's rock depth.** On charged domes, 12 of 16 edge and round holes stopped above the flank oil.
+3. **Most bracketed rises were barren** (36 of 51).
+
+*Fixed (2):* a spot is read as **off the rock** when a hole nearer it than any that met the rock went well past the rock's depth without it. The rock is then not looked for there at the crest's depth, and the driller no longer counsels stopping for not meeting it.
+
+*Measured (M9a.1 against M9a, same worlds):*
+- **M7:**
+  - first production: disciplined 42 → 39, informed 33 → 30, blind 7 → 5, omniscient 124 → 122;
+  - capital differences are within noise (disciplined −$263, CI −$704 to $121);
+  - false quits stay at 0–1%.
+- **M9, the reader (A):**
+
+  | | M9a | M9a.1 |
+  |---|---|---|
+  | New fields | 25 | 24 |
+  | Edge holes with oil | 0 of 24 | 2 of 26 |
+  | Flank holes with oil | 5 of 59 | 5 of 58 |
+  | Deeper tests with oil | 4 of 18 | 3 of 19 |
+
+  - Open crests that misled: 4 of 79 (5%); for the explorer, 1 of 72. Tight crests over barren structures: 65%.
+  - Reader against explorer: −$811 (CI −$2,413 to $947). New fields: reader 24, explorer 14.
+- **M8 strategies (91 strike worlds; 92 before, one first well now meets water):**
+  - quick offsets +$4,757 (16%, CI $2,201 to $7,664), was +$6,421;
+  - combined +$4,736;
+  - defensive leasing −$266;
+  - the Rush costs $3,748.
+
+  Offsets on caprock fields now meet water patches too. They remain the strongest strategy after a strike.
+- **Golden runs:** both re-pinned by the recorded version alone. With it set back to 1, both runs hash exactly as before.
+
 ## 9. Open decisions
 
 Decisions taken so far are marked. Where a decision is still open, its default is noted and work proceeds on the default unless you say otherwise.
@@ -1500,7 +1548,10 @@ Decisions taken so far are marked. Where a decision is still open, its default i
       - open, dry caprock is strong but fallible evidence (geology unchanged);
       - structures with no surface sign stay out of M9a;
       - walking changed in its words only.
-    - Open after M9a: the open-crest reading has not yet misled (0 of 97). Whether to keep it so, or let the geology make it fallible, is a later decision. M9b only after review.
+    - M9a.1, decided and built (§8):
+      - patchy open caprock, about 13% water, in geology version 2, for new campaigns only;
+      - flank spots read as off the rock.
+    - Next, M9b, proposed and awaiting review: the geologist reading the lie of the beds from logs, with natural variation in bed thickness. Shallow test holes are deferred.
     - Provisional for M9 planning, not built:
       - $900 used and $1,500 new rigs, with a meaningful difference between them;
       - at most three rigs;

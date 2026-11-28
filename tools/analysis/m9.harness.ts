@@ -29,7 +29,7 @@
  */
 import { it } from "vitest";
 import { appendFileSync } from "node:fs";
-import { CAMPAIGN_START, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, riseNear, risesOf, WALK_DAYS, type Evidence, type Rise, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, readSpot, recoveryPaths, riseNear, risesOf, WALK_DAYS, type Evidence, type Rise, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 import { JEFFERSON_1890, projectKm } from "../../src/content/geography/jefferson1890";
 import type { FieldState } from "../../src/sim/hidden/reservoir";
@@ -139,6 +139,8 @@ function doFieldwork(w: WorldState): number {
 
 function expectAt(w: WorldState, x: number, y: number): { lo: number; hi: number | null; from: string; rockDry: boolean } | null {
   const ev = evidence(w);
+  // M9a.1: where the notes read a spot as off the rock, the rock is not looked for there at the crest's depth.
+  if (readSpot(ev as Evidence[], x, y).offRock) return null;
   const holes = ev.filter((e) => e.kind === "account" && dist(e as never, { x, y }) <= 1.0) as unknown as { rock: { topFt: number; withinFt: number } | null; rockDry: boolean; x: number; y: number }[];
   const rockDry = holes.some((h) => h.rockDry) || ev.some((e) => e.kind === "reading" && (e as unknown as { verdict: string }).verdict === "dry" && dist(e as never, { x, y }) <= 1.2);
   const hole = holes.filter((h) => h.rock).sort((a, b) => dist(a, { x, y }) - dist(b, { x, y }))[0];

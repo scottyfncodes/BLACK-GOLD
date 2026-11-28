@@ -124,6 +124,17 @@ describe("readSpot: the company's reading of the rock at a spot", () => {
   const base = { id: "e", t: 0 };
   const hole: AccountEvidence = { ...base, kind: "account", provenance: "observed", wellId: "w1", name: "Smith No. 1", surveyId: "s", x: 0, y: 0, result: "dry", deepestFt: 900, rock: { topFt: 800, withinFt: 5 }, rockDry: false, saltFt: null, shows: [], gypsumFt: null, costCents: 0, proved: [], suggests: [], unknown: [] };
   const reading: ReadingEvidence = { ...base, id: "r", kind: "reading", provenance: "opinion", from: "geologist", surveyId: "s", x: 0.1, y: 0, verdict: "range", rockFt: [500, 900], basis: [], text: "" };
+  it("off the rock: a hole nearer the spot than any that met the rock went past its depth without it", () => {
+    const off: AccountEvidence = { ...hole, id: "e2", wellId: "w2", name: "Smith No. 2", x: 0.7, y: 0, deepestFt: 1400, rock: null };
+    const r = readSpot([hole, off], 0.8, 0);
+    expect(r.expect).toBeNull();
+    expect(r.offRock).toMatch(/the Smith No. 2 went to 1,400 ft without meeting the rock, nearer here than the Smith No. 1, which met it at 800 ft: this spot is likely off the rock/);
+    // Nearer the hole that met the rock, the rock is still looked for there.
+    expect(readSpot([hole, off], 0.1, 0)).toMatchObject({ offRock: null, expect: { source: "hole" } });
+    // A hole that did not go past the rock's depth shows nothing about it.
+    expect(readSpot([hole, { ...off, deepestFt: 900 }], 0.8, 0).offRock).toBeNull();
+  });
+
   it("puts the company's own holes first, then the geologist, and names its source", () => {
     expect(readSpot([reading, hole], 0.3, 0).expect).toMatchObject({ rockFt: [770, 840], source: "hole" });
     expect(readSpot([reading], 0.3, 0).expect).toMatchObject({ rockFt: [500, 900], source: "geologist" });

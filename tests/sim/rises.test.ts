@@ -30,8 +30,13 @@ describe("the case for a rise", () => {
     const r = rise([account({ rock: { topFt: 800, withinFt: 10 }, saltFt: 950, rockDry: true, shows: [{ kind: "sulphur", ft: 820 }] })]);
     expect(r.status).toBe("crest");
     expect(r.crest?.rock).toBe("open");
-    expect(r.read.join(" ")).toMatch(/open: .* sulphur water .* tells against oil anywhere on the rise, but it is one hole, and no proof/);
+    expect(r.read.join(" ")).toMatch(/open: .* sulphur water .* tells against oil anywhere on the rise, but it is one hole, and no proof: open rock is patchy/);
     expect(r.open.join(" ")).toMatch(/Whether the flanks hold oil, though the crest tells against it/);
+  });
+
+  it("two open, dry crest holes that agree say more than one, and still not everything", () => {
+    const r = rise([account({ name: "Hill No. 1", rock: { topFt: 800, withinFt: 10 }, saltFt: 950, rockDry: true, shows: [{ kind: "sulphur", ft: 820 }] }), account({ name: "Hill No. 2", x: 10.3, rock: { topFt: 810, withinFt: 10 }, saltFt: 960, rockDry: true, shows: [{ kind: "sulphur", ft: 830 }] })]);
+    expect(r.read.join(" ")).toMatch(/two holes have found only sulphur water in it \(the Hill No. 1, the Hill No. 2\)\. Holes that agree say more than one: .* though open rock is patchy/);
   });
 
   it("tight rock under the crest, dry to the salt: it tells nothing of the flanks", () => {
