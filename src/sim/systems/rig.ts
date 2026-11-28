@@ -1054,6 +1054,9 @@ function rushDay(ctx: Ctx): void {
   tellNews(ctx, { event: "spud", wellId: id, name: well.name, operator, surveyId: site.surveyId, x: site.x, y: site.y, depthFt: null, bbl: null, text: `${cap1(operator)} is putting up a derrick on the ${survey} survey.` });
 }
 
+/** How far into the pay a rival's well is opened (ft). */
+export const RIVAL_TAP_INTO_PAY_FT = 2;
+
 /** A rival well is done: what it found becomes known, and an oil well is opened on its tank. */
 function rushDone(ctx: Ctx, id: string): void {
   const st = S(ctx);
@@ -1063,7 +1066,10 @@ function rushDone(ctx: Ctx, id: string): void {
   delete st.field.pending[id];
   w.status = out.result;
   w.depthFt = out.depthFt;
-  if (out.result === "oil") openTap(st.field, ctx.seed, w.id, w.x, w.y, out.depthFt);
+  // The depth is the top of the pay, rounded to the foot: the well is opened a little into it, so
+  // the tap finds the trap the well found rather than the rock just above it (M10 Stage 2: before,
+  // about half of rival oil wells opened a private 63,000-bbl tank the geology does not hold).
+  if (out.result === "oil") openTap(st.field, ctx.seed, w.id, w.x, w.y, out.depthFt + RIVAL_TAP_INTO_PAY_FT);
   const survey = surveyById(w.surveyId)?.name ?? "";
   const ft = out.depthFt.toLocaleString("en-US");
   const text = out.result === "oil" ? `${cap1(w.name)} on the ${survey} survey came in, flowing oil from ${ft} ft.` : out.result === "gas" ? `${cap1(w.name)} on the ${survey} survey blew in gas at ${ft} ft.` : `${cap1(w.name)} on the ${survey} survey was abandoned dry at ${ft} ft.`;

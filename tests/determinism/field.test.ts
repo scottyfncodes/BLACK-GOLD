@@ -77,6 +77,8 @@ describe("the field's golden run (M8)", () => {
 });
 
 // Pinned on purpose for M8b: the strike, the offset and the Rush on this seed.
+// Re-pinned on purpose for the phantom-tank fix (M10 Stage 2): rv-8 now draws the company's tank
+// instead of a private 63,000-bbl one; every rival well's site, outcome and depth are unchanged.
 // M9a-0 moved it from "0f035f101b1cbb" by state alone (the run of bails from about the same bottom
 // kept on the well, and when a recommendation was declined); without those fields the run hashes as before.
 // M9a moved it from "020b95cb185b0c" by words alone (accounts' text, how a hole ended, the walk's
@@ -86,4 +88,4 @@ describe("the field's golden run (M8)", () => {
 // M9b re-pinned it from "0ed7bbd0795103", on purpose: new worlds are made with geology version 3
 // (the Willis sand lies higher or lower from place to place), so the field's holes meet the beds
 // at other depths. That a version 2 world plays as before is pinned in determinism.test.ts.
-const GOLDEN_FIELD_HASH = "16b3191b13e13e";
+const GOLDEN_FIELD_HASH = "0f1beb4df4fb21";

@@ -45,6 +45,8 @@ const BASE: P = {
   priceSigma: 0,
   /** Grandfathered: today's rule (150 bbl a well a day at a flat 20¢), for the first N days. */
   grandfather: 0,
+  /** A charge per barrel whatever the distance: loading, barrels, the railhead (calibrated; 0 = distance only). */
+  haulFixed: 0,
   /** The most teams the district can field however well hauling pays (estimated; 0 = no ceiling). */
   teamMax: 0,
   /** Trips a day in the wet months (Nov–Mar) as a share of the dry (estimated; 1 = roads never fail). */
@@ -93,7 +95,7 @@ function run(f: FieldRow, plan: "passive" | "offsets", s: Strategy, p: P) {
   const miles = Math.max(0.5, f.railMiles * p.roadFactor!);
   const tripsPerTeam = Math.max(0.5, p.milesDay! / (2 * miles));
   const dryPerTeam = tripsPerTeam * p.wagonBbl!;
-  const baseHaul = p.perMile! * miles;
+  const baseHaul = p.haulFixed! + p.perMile! * miles;
   const price = prices(f.seed, p.priceSigma!);
   const fire = rng(f.seed, `fire:${s.name}`);
   let teams = p.teams!;
@@ -209,11 +211,16 @@ it("model", () => {
       ["grandfather=365", { ...BASE, grandfather: 365 }],
       ["scarce: teamMax=40, mud=0.5", { ...BASE, teamMax: 40, mud: 0.5 }],
       ...v("perMile", [0.1, 0.25]),
+      // Income-neutral at the median field (1.9 miles, 2.47 road miles): 0.2 − 0.037 × 2.47 ≈ 0.109.
+      ["terminal: haulFixed=0.109", { ...BASE, haulFixed: 0.109 }],
+      ["terminal, scarce", { ...BASE, haulFixed: 0.109, teamMax: 40, mud: 0.5 }],
+      ["terminal, teams=10", { ...BASE, haulFixed: 0.109, teams: 10 }],
       ["boom rates: perMile=0.15, teamMax=40, mud=0.5", { ...BASE, perMile: 0.15, teamMax: 40, mud: 0.5 }],
       ["scarce, priceSigma=0.3", { ...BASE, teamMax: 40, mud: 0.5, priceSigma: 0.3 }],
     );
   }
-  for (const [name, p] of variants) for (const f of rows) for (const plan of ["passive", "offsets"] as const) {
+  const only = process.env.VARIANTS?.split("|");
+  for (const [name, p] of variants.filter(([n]) => !only || only.includes(n))) for (const f of rows) for (const plan of ["passive", "offsets"] as const) {
     const res = STRATEGIES.filter((s) => name === "base" || !s.oldRule || name.startsWith("grandfather")).map((s) => run(f, plan, s, p));
     out.push({ variant: name, seed: f.seed, plan, railMiles: f.railMiles, wells: f[plan].taps.filter((t) => t.company).length, rivals: f[plan].taps.filter((t) => !t.company).length, potential: f[plan].taps.filter((t) => t.company && t.day === 0).reduce((a, t) => a + t.q0, 0), gameSold: f[plan].soldBbl, results: res });
   }
