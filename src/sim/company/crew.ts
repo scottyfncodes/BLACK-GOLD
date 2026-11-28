@@ -102,6 +102,11 @@ export interface Crew {
   orders: Orders;
   pending: Recommendation | null;
   declined: Partial<Record<RecommendationKind, DeclineMemo>>;
+  /**
+   * Pipe the owner has agreed to (or ordered) while the bailer or the dressing was going on: he
+   * runs or drives it as soon as that is done.
+   */
+  agreed?: { kind: "case" | "drive"; wellId: string } | null;
   notes: DrillerNote[];
   nextId: number;
 }

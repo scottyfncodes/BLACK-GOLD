@@ -52,11 +52,11 @@ describe("assess: a hole that makes no footage", () => {
 });
 
 /** The world M9.0 found it in: seed ab99a, running sand at 347 ft, all three strings driven. */
-function stallWorld(): WorldState {
+function stallWorld(authority: "judgement" | "ask" = "judgement"): WorldState {
   const at = { x: 19.18983450497219, y: 10.780159621720504 };
   const w = gameEngine.createWorld("00000000000ab99a", 0);
   (w.systems.operations as unknown as { ledger: { balances: Record<string, number> } }).ledger.balances.cash = 5_000_000;
-  cmd(w, "crew.orders", { authority: "judgement", budgetCents: 100_000 });
+  cmd(w, "crew.orders", authority === "ask" ? { authority: "ask" } : { authority: "judgement", budgetCents: 100_000 });
   cmd(w, "lease.take", { surveyId: SURVEYS.find((s) => insidePoly(s.poly, at.x, at.y))!.id, offer: "asking" });
   expect(cmd(w, "rig.spud", at).events.find((e) => e.type === "command.rejected")).toBeUndefined();
   gameEngine.advance(w, w.time + 3 * DAY + 10);
@@ -106,5 +106,51 @@ describe("in the game: the driller trusted with his own judgement, a rich compan
     // Unanswered advice lapses as "keep at it"; he says it again each week.
     expect(raised).toBeGreaterThanOrEqual(2);
     expect(raised).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("pipe agreed while the bailer is in the hole", () => {
+  type Ops = ReturnType<typeof operationsOf> & { crew: { agreed?: { kind: string } | null } };
+  it("is run or driven as soon as the bailer is out, not refused and forgotten", () => {
+    const w = stallWorld("ask");
+    let done = false;
+    for (let q = 0; q < 400 && !done; q++) {
+      gameEngine.advance(w, w.time + 30, { stopOnInterrupt: true });
+      const o = operationsOf(w) as Ops;
+      const p = o.crew.pending;
+      if (!p) continue;
+      if (p.kind !== "drive" && p.kind !== "case") { cmd(w, "crew.decline", { id: p.id }); continue; }
+      // Wait for the bailer to be in the hole, then agree.
+      for (let k = 0; k < 200 && (operationsOf(w).well!.busy as { op: string } | null)?.op !== "bail"; k++) gameEngine.advance(w, w.time + 5);
+      if ((operationsOf(w).well!.busy as { op: string } | null)?.op !== "bail" || operationsOf(w).crew.pending?.id !== p.id) continue;
+      const strings = operationsOf(w).well!.strings.length;
+      const r = cmd(w, "crew.accept", { id: p.id });
+      expect(r.events.find((e) => e.type === "command.rejected")).toBeUndefined();
+      expect((operationsOf(w) as Ops).crew.agreed?.kind).toBe(p.kind);
+      expect(operationsOf(w).crew.pending).toBeNull();
+      gameEngine.advance(w, w.time + DAY / 2);
+      const x = operationsOf(w).well!;
+      expect(!!x.drive || x.strings.length > strings).toBe(true);
+      expect((operationsOf(w) as Ops).crew.agreed ?? null).toBeNull();
+      done = true;
+    }
+    expect(done).toBe(true);
+  });
+  it("advice that cannot be done now stays waiting on you", () => {
+    const w = stallWorld("ask");
+    for (let q = 0; q < 400; q++) {
+      gameEngine.advance(w, w.time + 30, { stopOnInterrupt: true });
+      const p = operationsOf(w).crew.pending;
+      if (!p) continue;
+      if (p.kind !== "drive" && p.kind !== "case") { cmd(w, "crew.decline", { id: p.id }); continue; }
+      // Take the money away: the pipe cannot be bought, and he must not forget what he advised.
+      (w.systems.operations as unknown as { ledger: { balances: Record<string, number> } }).ledger.balances.cash = 100;
+      const r = cmd(w, "crew.accept", { id: p.id });
+      if ((operationsOf(w).well!.busy as { op: string } | null)?.op === "bail") continue;
+      expect(r.events.find((e) => e.type === "command.rejected")).toBeDefined();
+      expect(operationsOf(w).crew.pending?.id).toBe(p.id);
+      return;
+    }
+    throw new Error("no pipe advice came");
   });
 });

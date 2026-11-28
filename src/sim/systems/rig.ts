@@ -494,6 +494,37 @@ function decline(ctx: Ctx, r: Recommendation): void {
   note(ctx, r.wellId, "advice", r.kind === "case" ? "No pipe, then. I'll drill on." : r.kind === "drive" ? "No drive pipe, then. I'll drill on." : r.kind === "setdrive" ? "Drive on, then. I'll keep the maul going." : r.kind === "fish" ? "No fishing job, then." : r.kind === "stalled" ? "We'll keep bailing, then." : "We'll keep at it, then.");
 }
 
+/** Short jobs that pipe waits for: the bailer run, the bit dressed. */
+const SHORT_JOBS: readonly Operation[] = ["bail", "dress"];
+
+/**
+ * Pipe agreed or ordered while the bailer is in the hole (or the bit being dressed) waits for that
+ * job: in running sand the rig is bailing nearly all the time. True when it has been put off.
+ */
+function afterThisJob(ctx: Ctx, w: Well, kind: "case" | "drive"): boolean {
+  if (!w.busy || !SHORT_JOBS.includes(w.busy.op) || w.status !== "drilling" || w.drive) return false;
+  S(ctx).crew.agreed = { kind, wellId: w.id };
+  const job = w.busy.op === "bail" ? "the bailer is out of the hole" : "the bit is dressed";
+  note(ctx, w.id, "acted", `${kind === "case" ? "Running the pipe" : "Driving the pipe"} as soon as ${job}.`);
+  return true;
+}
+
+/** Do the pipe job put off for the bailer, now that it is done; if it can no longer be done, say why. */
+function doAgreed(ctx: Ctx, w: Well): void {
+  const st = S(ctx);
+  const a = st.crew.agreed!;
+  st.crew.agreed = null;
+  if (a.wellId !== w.id || w.status !== "drilling") return;
+  try {
+    if (a.kind === "case") caseNow(ctx, w);
+    else { buyDriveHead(ctx); driveNow(ctx, w); }
+    note(ctx, w.id, "acted", a.kind === "case" ? "Running the pipe, as agreed." : "Putting the drive head on, as agreed.");
+  } catch (err) {
+    if (!(err instanceof CommandRejected)) throw err;
+    notice(ctx, `${st.crew.driller.name} could not ${a.kind === "case" ? "run the pipe" : "drive the pipe"}: ${err.message}`);
+  }
+}
+
 /** The recovery reserve: his own spending never leaves less than this in hand. */
 function reserveCents(st: OperationsState): number {
   return CONTRACT_WAGES * 100 + 3 * dayRateCents(st.crew);
@@ -1186,7 +1217,7 @@ export const rig: System<Json> = {
       }
       st.accrued.ticks++;
       const before = w.depthFt;
-      if (w.busy && ctx.now >= w.busy.until) complete(ctx, w, w.busy.op);
+      if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy) doAgreed(ctx, w); }
       else if (!w.busy && w.status === "drilling") (w.drive ? driveTick : drill)(ctx, w);
       guard(ctx, w, before);
       consult(ctx, w);
@@ -1353,10 +1384,12 @@ export const rig: System<Json> = {
       startOp(ctx, w, "dress");
     },
     "rig.case"(ctx) {
-      caseNow(ctx, well(ctx));
+      const w = well(ctx);
+      if (!afterThisJob(ctx, w, "case")) caseNow(ctx, w);
     },
     "rig.drive"(ctx) {
-      driveNow(ctx, well(ctx));
+      const w = well(ctx);
+      if (!afterThisJob(ctx, w, "drive")) driveNow(ctx, w);
     },
     "rig.setDrive"(ctx) {
       const w = well(ctx);
@@ -1378,13 +1411,16 @@ export const rig: System<Json> = {
       const st = S(ctx);
       const r = st.crew.pending;
       if (!r || r.id !== (c.payload as { id?: number })?.id) throw new CommandRejected("He has nothing waiting on you.");
-      st.crew.pending = null;
       const w = well(ctx);
+      // Agreed while the bailer is in the hole: he does it as soon as it is out. Otherwise, if it
+      // cannot be done, the advice stays where it was, waiting on you.
+      if ((r.kind === "case" || r.kind === "drive") && afterThisJob(ctx, w, r.kind)) { st.crew.pending = null; return; }
       if (r.kind === "case") caseNow(ctx, w);
       else if (r.kind === "drive") { buyDriveHead(ctx); driveNow(ctx, w); }
       else if (r.kind === "setdrive") { if (!w.drive) throw new CommandRejected("No pipe is being driven."); setDrive(ctx, w, false); }
       else if (r.kind === "fish") fishNow(ctx, w);
       else finish(ctx, w, "dry", r.kind === "quit" ? `The ${w.name} is plugged at ${Math.round(w.depthFt)} ft to save the company's money.` : r.kind === "decide" ? `The ${w.name} is plugged at ${Math.round(w.depthFt)} ft: the company chose to keep its money.` : r.kind === "stalled" ? `The ${w.name} is plugged and abandoned at ${Math.round(w.depthFt)} ft, where no hole could be made.` : `The ${w.name} is plugged and abandoned at ${Math.round(w.depthFt)} ft.`);
+      st.crew.pending = null;
       note(ctx, w.id, "acted", r.kind === "case" ? "Running the pipe, as agreed." : r.kind === "drive" ? "Putting the drive head on, as agreed." : r.kind === "setdrive" ? "Setting it here, as agreed." : r.kind === "fish" ? (w.collapse ? "Rigging the swage, as agreed." : "Rigging the jars, as agreed.") : "Plugging the hole, as agreed.");
     },
     "crew.decline"(ctx, c: Command) {
