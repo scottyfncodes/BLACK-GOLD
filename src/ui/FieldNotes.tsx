@@ -223,7 +223,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpen
           </ol>
         )}
         <GroundReading snap={snap} surveyId={s.id} />
-        <RiseCase snap={snap} surveyId={s.id} />
+        <RiseCase snap={snap} surveyId={s.id} onSelect={onSelect} />
         {wellsHere.length > 0 && (
           <p class="wells-here">Water well{wellsHere.length > 1 ? "s" : ""} on this survey: {wellsHere.map((w, i) => (
             <button type="button" class="link" key={w.id} onClick={() => onSelect({ kind: "well", id: w.id })}>{w.owner}'s{i < wellsHere.length - 1 ? ", " : ""}</button>

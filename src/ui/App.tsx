@@ -10,6 +10,8 @@ import { FieldNotes } from "./FieldNotes";
 import { MapFigure, type Tool } from "./MapFigure";
 import { RigView } from "./RigView";
 import { SectionFigure } from "./SectionFigure";
+import { nextStep } from "./advice";
+import { SURVEYS } from "../content/geography/surveys";
 
 function useSnapshot(runtime: GameRuntime): Snapshot {
   const [snap, setSnap] = useState(runtime.snapshot());
@@ -68,6 +70,17 @@ const rate = (d: number) => (d % 1 ? d.toFixed(2) : String(d));
 const usd = (n: number) => "$" + Math.floor(n).toLocaleString("en-US");
 const cashWords = (snap: Snapshot) => `${usd(snap.ops.cash)} in hand${snap.ops.debt > 0 ? `, ${usd(Math.ceil(snap.ops.debt))} owed to the bank` : ""}`;
 
+const firstSentence = (t: string) => { const i = t.search(/[.:]\s/); return i > 0 && i < t.length - 2 ? t.slice(0, i + 1) : t; };
+
+/** What a selection is called, for the line on the map. */
+function selectionName(snap: Snapshot, s: Selection): string | null {
+  if (!s) return null;
+  if (s.kind === "survey") { const v = SURVEYS.find((x) => x.id === s.id); return v ? `${v.name} Survey` : null; }
+  if (s.kind === "rival") return snap.ops.rush.wells.find((w) => w.id === s.id)?.name ?? null;
+  if (s.kind === "well") { const w = snap.print.wells.find((x) => x.id === s.id); return w ? `${w.owner}'s water well` : null; }
+  return s.kind === "section" ? "The line of section" : "The prospect";
+}
+
 export function App({ runtime }: { runtime: GameRuntime }) {
   const snap = useSnapshot(runtime);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -117,6 +130,21 @@ export function App({ runtime }: { runtime: GameRuntime }) {
   const line = selection?.kind === "section" ? sections.find((s) => s.id === selection.id) : sections[sections.length - 1];
 
   const showRig = rigOpen && !!snap.ops.well;
+
+  // On a phone the notes are below the map: the map carries the next step, or names the selection
+  // and leads down to it. (Hidden by CSS where the notes stand beside the map.)
+  const toNotes = useCallback(() => document.querySelector(".notes")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
+  const named = selectionName(snap, selection);
+  const cue = named
+    ? { text: named, action: { label: "Its notes ↓", onClick: toNotes } }
+    : snap.ops.outcome.endedAt !== null ? null
+    : { text: `Next: ${firstSentence(nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" }))}`, action: { label: "More ↓", onClick: toNotes } };
+  // Staking is done on the map: bring it back into view if the notes had been scrolled to.
+  const stake = useCallback(() => {
+    setTool("stake");
+    const map = document.querySelector(".fig-map");
+    if (map && map.getBoundingClientRect().top < 0) map.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
   return (
     <>
     {/* While the rig is open, the plate behind it is inert: not focusable, not announced. */}
@@ -128,12 +156,12 @@ export function App({ runtime }: { runtime: GameRuntime }) {
       </header>
 
       <div class="figs">
-        <MapFigure runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} tool={tool} setTool={setTool} onOpenRig={openRig} />
+        <MapFigure runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} tool={tool} setTool={setTool} onOpenRig={openRig} cue={cue} />
         <SectionFigure runtime={runtime} snap={snap} line={line} />
       </div>
 
       <aside class="notes" aria-label="Field notes">
-        <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={() => setTool("stake")} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} />
+        <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={stake} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} />
       </aside>
 
       <footer class="clock">

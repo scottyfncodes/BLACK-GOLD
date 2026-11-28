@@ -166,6 +166,59 @@ body {
   white-space: nowrap;
   pointer-events: none;
 }
+/* On a phone the notes are below the map: a line on the map says what next, or what is selected. */
+.outcome-why {
+  margin: 4px 0 10px;
+  padding-left: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.outcome-why li + li {
+  margin-top: 4px;
+}
+.crest-elsewhere {
+  margin: 6px 0 8px;
+  font-style: italic;
+}
+.map-cue {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.map-cue span {
+  flex: 1;
+  min-width: 0;
+}
+.map-cue-act {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-style: italic;
+  cursor: pointer;
+}
+.map-cue-act:active {
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (min-width: 900px) {
+  .map-cue {
+    display: none;
+  }
+}
 .section-empty {
   height: 100%;
   display: flex;

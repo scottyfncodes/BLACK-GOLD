@@ -46,6 +46,11 @@ export interface Well {
   waterFt: [number, number][];
   /** Fishing jobs run on this hole. */
   fishCount: number;
+  /**
+   * The driller's counsel on this hole that was not taken, by kind: declined, or left unanswered
+   * until he took the silence for "drill on". Absent until some is (saves before it have none).
+   */
+  unheeded?: Partial<Record<string, number>>;
   /** The company's driller in charge of this well (his record answers for it). */
   driller: string;
   /** The rig is pulling this hole's casing until then. */

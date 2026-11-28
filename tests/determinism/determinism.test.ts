@@ -64,7 +64,8 @@ describe("determinism", () => {
     // the sand under the gravel); set it aside and nothing else may differ.
     const w = run(TEN_YEARS, 2);
     for (const e of [...(w.systems.knowledge as { evidence: Record<string, unknown>[] }).evidence, ...(w.systems.operations as { notebook: Record<string, unknown>[] }).notebook]) if (e.kind === "account") delete e.sandFt;
-    expect(hashState(w)).toBe("0c58a5746c48f3");
+    // Re-pinned for the first-hour stabilization (words and the `unheeded` count only; play identical, by strip-probe).
+    expect(hashState(w)).toBe("065856a2f9a063");
   });
 
   it("is reproducible run to run", () => {
@@ -139,4 +140,9 @@ describe("performance", () => {
 // M9b re-pinned it from "0c58a5746c48f3", on purpose: new worlds are made with geology version 3,
 // in which the Willis sand lies higher or lower from place to place, so this run's hole meets the
 // beds at other depths. The run on version 2 still hashes to the old pin (the test below).
-const GOLDEN_TEN_YEAR_HASH = "14a234272fcdfa";
+// Re-pinned on purpose for the first-hour stabilization: words only. A strip-probe of the dumped
+// worlds shows play identical; what changed is the gossip line (now matching its stance), the
+// driller's stuck-tools counsel (it names the history and the caving sand, and stands in the
+// stuck-tools message in the event log), and the well's new
+// count of counsel not taken (`unheeded`).
+const GOLDEN_TEN_YEAR_HASH = "0ec7ccad790c9c";

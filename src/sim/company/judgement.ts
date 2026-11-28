@@ -227,7 +227,10 @@ export function assess(o: Observations, a: Ability, t: Temperament, noise: numbe
   if (o.stuck) {
     if (o.cashCents < o.fishingCents + 3 * o.dayCents) return { kind: "abandon", text: `The tools are fast at ${Math.round(o.depthFt)} ft, and there is too little in hand for a fishing job and the days after it. I'd plug the hole.`, costCents: 0 };
     if (o.fishCount >= FISH_LIMIT[t]) return { kind: "abandon", text: `Fast again at ${Math.round(o.depthFt)} ft, after ${o.fishCount} fishing job${o.fishCount > 1 ? "s" : ""} on this hole. I would not throw more money after it: I'd plug it.`, costCents: 0 };
-    return { kind: "fish", text: `The tools are fast at ${Math.round(o.depthFt)} ft. A fishing job is a fair chance of freeing them.`, costCents: o.fishingCents };
+    // What he can see of why: open sand caving on the tools, and what pipe could still hold it back.
+    const caving = o.openSandFt >= 40 && o.stringsLeft > 0 && o.nextPipe ? ` It's the open sand caving on them, ${Math.round(o.openSandFt)} ft of it: once they're free, I'd run the ${o.nextPipe} before we go on, or she'll stick again.` : "";
+    const again = o.fishCount > 0 ? `Fast again at ${Math.round(o.depthFt)} ft: ${o.fishCount + 1} times on this hole. Another fishing job is still a fair chance.` : `The tools are fast at ${Math.round(o.depthFt)} ft. A fishing job is a fair chance of freeing them.`;
+    return { kind: "fish", text: again + caving, costCents: o.fishingCents };
   }
   // Driving: he calls refusal (when, depends on his judgement and temper: see the rig), and says so.
   if (o.driving) {

@@ -105,7 +105,18 @@ export class GameRuntime {
     return this.world;
   }
 
+  /** The campaign has ended: the world stops with it (the plate can still be looked over). */
+  private get finished(): boolean {
+    return operationsOf(this.world).outcome.endedAt !== null;
+  }
+
   setSpeed(speed: Speed): void {
+    if (this.finished && speed !== "paused") {
+      this.speed = "paused";
+      this.carry = 0;
+      this.setStatus("The company is finished: the clock has stopped. Start a new campaign from the Campaign menu.");
+      return;
+    }
     if (speed === "skip") this.skipTarget = startOfNextMonth(this.world.time);
     this.speed = speed;
     this.carry = 0;
@@ -138,6 +149,7 @@ export class GameRuntime {
   tick(dtMs: number): void {
     let rate = this.atRig ? RIG_RATE[this.speed] : SPEED_RATE[this.speed];
     if (rate === 0) return;
+    if (this.finished) { this.speed = "paused"; this.carry = 0; this.changed(); return; }
     const well = operationsOf(this.world).well;
     if (this.atRig && well && (well.busy || well.status === "rigging")) rate = Math.max(rate, RIG_BUSY_RATE);
     this.carry += (Math.min(dtMs, MAX_FRAME_MS) / 1000) * rate;

@@ -167,7 +167,9 @@ test("borrowing to the limit and losing it ends the campaign plainly, and a new 
   const over = page.getByTestId("campaign-over");
   await expect(over).toBeVisible();
   await expect(over).toContainText("The company is finished.");
-  await expect(over.getByRole("listitem")).toHaveCount(1);
+  await expect(over.locator(".outcome-wells li")).toHaveCount(1);
+  // The end is explained from the company's own records, the money and the ground apart.
+  await expect(over.getByTestId("why-ground")).toContainText("the company never learned");
   await expect(over).toContainText("spent");
   await over.getByTestId("new-campaign").click();
   await expect(over).toBeHidden();

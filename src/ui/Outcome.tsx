@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { formatDate, randomSeed, type GameRuntime, type Snapshot } from "../app/runtime";
+import { endAccount } from "./endAccount";
 import { CAMPAIGN_START, HAUL_LIMIT_BBL, MINUTES_PER_DAY, netPerBarrelCents, ROYALTY, wholeFeet, type Category } from "../sim";
 
 /**
@@ -78,6 +79,7 @@ export function CampaignOver({ runtime, snap }: { runtime: GameRuntime; snap: Sn
   const spent = spentBy(snap);
   const total = spent.reduce((a, s) => a + s.cents, 0);
   const debt = Math.round(snap.ops.debt * 100);
+  const why = open ? endAccount(snap) : null;
   const close = () => setSeen(key);
   return (
     <dialog ref={ref} class="sheet outcome" aria-labelledby="over-title" data-testid="campaign-over" onClose={close}>
@@ -96,11 +98,19 @@ export function CampaignOver({ runtime, snap }: { runtime: GameRuntime; snap: Sn
               ))}
             </ol>
           ) : <p class="meta">None drilled.</p>}
-          <h3>The money</h3>
+          <h3>How the money went</h3>
           <p class="meta">{usd(total)} spent: {spent.map((s) => `${usd(s.cents)} on ${s.label}`).join(", ")}.</p>
-          <h3>What was learned</h3>
+          {why && why.money.length > 0 && <ul class="outcome-why" data-testid="why-money">{why.money.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+          {why && why.choices.length > 0 && (
+            <>
+              <h3>The choices that cost the most</h3>
+              <ul class="outcome-why" data-testid="why-choices">{why.choices.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </>
+          )}
+          <h3>What the ground showed</h3>
+          {why && <ul class="outcome-why" data-testid="why-ground">{why.ground.map((t, i) => <li key={i}>{t}</li>)}</ul>}
           <p class="meta">
-            {k.filter((e) => e.kind === "surfaceSign").length} surface signs, {k.filter((e) => e.kind === "sample").length} bailer samples and {k.filter((e) => e.kind === "wellRecord").length} settlers' well records. The ground is different in every campaign; the way of reading it is not.
+            Learned along the way: {k.filter((e) => e.kind === "surfaceSign").length} surface signs, {k.filter((e) => e.kind === "sample").length} bailer samples and {k.filter((e) => e.kind === "wellRecord").length} settlers' well records. The ground is different in every campaign; the way of reading it is not.
           </p>
           <div class="row">
             <button type="button" class="button button-primary" data-testid="new-campaign" onClick={() => void runtime.newCampaign(randomSeed())}>Start a new campaign</button>
