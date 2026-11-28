@@ -2,7 +2,7 @@ import type { GameRuntime, Snapshot } from "../app/runtime";
 import { formatDate } from "../app/runtime";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
 import { activeLease, askingTerms, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
-import { GroundReading, HoleAccount } from "./Ground";
+import { GroundReading, HoleAccount, RiseCase } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
 
@@ -36,7 +36,7 @@ function evidenceLine(e: Evidence): { text: string; src: string; red?: boolean }
       return { text: what, src: `Seen by the party, ${when} · ${e.strength}`, red: e.sign !== "mound" };
     }
     case "walked":
-      return { text: e.found ? `Walked the survey: ${e.found} sign${e.found > 1 ? "s" : ""} noted.` : "Walked the survey: nothing out of the ordinary.", src: `${when}` };
+      return { text: e.found ? `Walked the survey: ${e.found} sign${e.found > 1 ? "s" : ""} noted.` : "Walked the survey: nothing noticed this time.", src: `${when}` };
     case "opinion":
       return { text: e.text, src: `${e.from === "geologist" ? "A geologist from Austin" : "Talk in Beaumont"}, ${when} · ${e.stance}` };
     case "sample":
@@ -197,6 +197,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpen
           </ol>
         )}
         <GroundReading snap={snap} surveyId={s.id} />
+        <RiseCase snap={snap} surveyId={s.id} />
         {wellsHere.length > 0 && (
           <p class="wells-here">Water well{wellsHere.length > 1 ? "s" : ""} on this survey: {wellsHere.map((w, i) => (
             <button type="button" class="link" key={w.id} onClick={() => onSelect({ kind: "well", id: w.id })}>{w.owner}'s{i < wellsHere.length - 1 ? ", " : ""}</button>

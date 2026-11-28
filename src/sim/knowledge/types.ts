@@ -142,6 +142,8 @@ export interface AccountEvidence extends Base {
   /** The deepest rainbow of oil on the bailer water (absent in accounts written before it was looked for). */
   sheenFt?: number | null;
   costCents: number;
+  /** How the hole ended, in the words it was recorded in (absent in accounts written before M9a). */
+  ending?: string;
   /** Plain statements: what the hole proved, what the company may make of it, and what it leaves unknown. */
   proved: string[];
   suggests: string[];

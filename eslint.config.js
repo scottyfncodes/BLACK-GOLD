@@ -63,6 +63,21 @@ export default tseslint.config(
     },
   },
   {
+    // The company's readings of the ground (M7, M9a) are built from its evidence only.
+    files: ["src/sim/knowledge/reading.ts", "src/sim/knowledge/rises.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: TRUTH, message: "The company reads the ground from its evidence only: no truth and nothing hidden." },
+            { group: ["**/ui", "**/ui/**", "**/render", "**/render/**", "**/app", "**/app/**", "preact", "preact/**"], message: "sim/ must not depend on UI, rendering or the app layer." },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Truth is sealed inside sim/. Only the dev-only god view (src/debug, never in production
     // builds) may read it from outside.
     files: ["src/ui/**/*.{ts,tsx}", "src/render/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}", "src/main.tsx", "src/content/**/*.ts"],

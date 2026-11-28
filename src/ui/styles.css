@@ -1674,6 +1674,11 @@ table.book tr.nocash td {
   font-style: italic;
   color: var(--accent);
 }
+.rise-case {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--paper-edge);
+}
 .account-cost {
   margin: 6px 0 0 !important;
   font-style: italic;

@@ -79,4 +79,6 @@ describe("the field's golden run (M8)", () => {
 // Pinned on purpose for M8b: the strike, the offset and the Rush on this seed.
 // M9a-0 moved it from "0f035f101b1cbb" by state alone (the run of bails from about the same bottom
 // kept on the well, and when a recommendation was declined); without those fields the run hashes as before.
-const GOLDEN_FIELD_HASH = "020b95cb185b0c";
+// M9a moved it from "020b95cb185b0c" by words alone (accounts' text, how a hole ended, the walk's
+// words); with those left out the run hashes identically before and after.
+const GOLDEN_FIELD_HASH = "092bce47fa186b";

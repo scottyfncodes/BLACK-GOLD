@@ -107,7 +107,8 @@ function walk(ctx: Ctx, surveyId: string): string {
   }
   record(ctx, { kind: "walked", provenance: "observed", surveyId, found: found.length });
   const where = `the ${survey.name} survey`;
-  if (found.length === 0) return visit > 1 ? `Walked ${where} again. Nothing new.` : `Walked ${where}. Nothing out of the ordinary.`;
+  // A walk is one look: a low rise is easily walked over, and nothing noticed is not nothing there.
+  if (found.length === 0) return visit > 1 ? `Walked ${where} again (${visit} times now). Nothing new noticed.` : `Walked ${where}. Nothing noticed this time: a low rise is easily walked over.`;
   return `Walked ${where}: ${found.join(", ")}.`;
 }
 

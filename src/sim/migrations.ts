@@ -188,7 +188,7 @@ export function v6ToV7(input: Record<string, unknown>): Record<string, unknown> 
   for (const e of k?.evidence ?? []) if (e.kind === "wellRecord") ops.notebook.push(e);
   const ended = [...(ops.past ?? []), ...(ops.well && (ops.well.status === "dry" || ops.well.status === "gusher") ? [ops.well] : [])] as Well[];
   for (const w of ended) {
-    const acct = accountOf(ops, w, w.status === "dry" ? "dry" : w.outcome?.startsWith("OIL") ? "oil" : "gas");
+    const acct = accountOf(ops, w, w.status === "dry" ? "dry" : w.outcome?.startsWith("OIL") ? "oil" : "gas", w.outcome);
     const t = world.time;
     ops.notebook.push({ ...acct, id: `acct-${w.id}`, t });
     if (k) k.evidence.push({ ...acct, id: `ev-${k.next++}`, t } as Evidence);

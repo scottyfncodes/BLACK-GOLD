@@ -120,4 +120,7 @@ describe("performance", () => {
 // M9a-0 (a hole that makes no footage: the run of bails from about the same bottom kept on the
 // well, and when a recommendation was declined) moved it from "08458440c940d3" by state alone: with those
 // two fields left out the run hashes exactly as before, so play is unchanged here.
-const GOLDEN_TEN_YEAR_HASH = "1496b4528ba93d";
+// M9a (geological intelligence: a hole's account records how it ended and reads open and tight
+// rock apart; the walk's words) moved it from "1496b4528ba93d" by words alone: with the accounts'
+// text and the log's messages left out, the run hashes identically before and after.
+const GOLDEN_TEN_YEAR_HASH = "0ea010e892dcc2";
