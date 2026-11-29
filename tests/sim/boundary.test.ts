@@ -30,8 +30,11 @@ const shown = (w: WorldState) => JSON.stringify({ ops: operationsOf(w), knowledg
 
 /** What the view may hold. A new key is a deliberate decision, made here. */
 const VIEW_KEYS = ["cash", "debt", "ledger", "leases", "production", "bank", "contract", "outcome", "crew", "tools", "dayRate", "oilPriceCents", "well", "past", "rush", "haul"];
-const RUSH_KEYS = ["wells", "leases", "operators", "monthOthersBbl", "lastMonthOthersBbl", "next"];
+const RUSH_KEYS = ["wells", "leases", "operators", "monthOthersBbl", "lastMonthOthersBbl", "next", "contractors", "waiting"];
 const RIVAL_WELL_KEYS = ["id", "name", "operator", "surveyId", "x", "y", "spudAt", "knownAt", "status", "depthFt"];
+/** Step 2: a contractor shows which well its rig is on, never when that hole will end. */
+const CONTRACTOR_KEYS = ["id", "name", "arrivedAt", "wellId"];
+const WAITING_KEYS = ["id", "operator", "surveyId", "x", "y", "since"];
 
 describe("I4: the view holds public facts only", () => {
   it("has exactly the allow-listed keys: no hidden field, nothing private", () => {
@@ -40,6 +43,11 @@ describe("I4: the view holds public facts only", () => {
     expect(Object.keys(v).sort()).toEqual([...VIEW_KEYS].sort());
     expect(Object.keys(v.rush).sort()).toEqual([...RUSH_KEYS].sort());
     for (const r of v.rush.wells) expect(Object.keys(r).sort(), r.id).toEqual([...RIVAL_WELL_KEYS].sort());
+    expect(v.rush.contractors?.length).toBeGreaterThan(0);
+    for (const c of v.rush.contractors ?? []) expect(Object.keys(c).sort(), c.id).toEqual([...CONTRACTOR_KEYS].sort());
+    for (const q of v.rush.waiting ?? []) expect(Object.keys(q).sort(), q.id).toEqual([...WAITING_KEYS].sort());
+    // A contractor's plan to send a rig is its own until the rig comes in.
+    expect(JSON.stringify(v)).not.toContain("rigsEnRoute");
   });
 
   it("a rival well still drilling shows no finishing time and no depth", () => {

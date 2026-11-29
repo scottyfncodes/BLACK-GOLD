@@ -99,4 +99,11 @@ describe("the field's golden run (M8)", () => {
 // no longer carries its finishing time in public state from the spud (`doneAt`, which encoded the hidden
 // depth); a finished well carries `knownAt` instead. Mapping doneAt → knownAt (null while drilling), the
 // world is byte-identical before and after (strip-probe over all 17 rival wells); play is unchanged.
-const GOLDEN_FIELD_HASH = "1c52ab3d8b1fc9";
+// Re-pinned on purpose for contract-market step 2 (from "1c52ab3d8b1fc9"): other operators' ventures
+// hire contractors' rigs. None is in the county before the strike, so the first venture waits (30 days'
+// want, 14 by rail): the first rival spud moves from day 31 to day 75; four contractors come in over the
+// five years; 15 rival wells instead of 17 (3 oil either way); the purchaser's line is still laid day 120
+// and taken up day 485 instead of 455. The ten-year run has no strike and is unchanged.
+// Then moved from "1bac88cc7b193b" by words alone: a second venture on a survey its operator already holds
+// is reported as wanting another well there, not as leasing it again (one news line; strip-probe identical).
+const GOLDEN_FIELD_HASH = "0a4993ff26fdf3";

@@ -28,8 +28,9 @@ import { drawDay, drawWanted, emptyField, openTap, potentialToday } from "../hid
 import { baseRateCents, haulShare, newHaulState, nextFactor, nextTeams, railPoint, teamDaysPerBbl, worthHauling, type HaulState } from "../company/haul";
 import { LINE, lineCentsPerBbl, lineFor, lineOpen, PURCHASERS, worthALine, type GatheringLine } from "../company/purchaser";
 import { resolveRival } from "../hidden/rivals";
-import { chooseSite, excitement, OPERATORS, RUSH } from "../rush/decide";
-import { emptyRush, rivalHolder, type PublicWell, type RivalWell } from "../rush/types";
+import { chooseSite, contractorName, excitement, idleRig, OPERATORS, RIGS, RUSH, unmetDemand } from "../rush/decide";
+import { emptyRush, rivalHolder, type Contractor, type PublicWell, type RivalWell, type WaitingVenture } from "../rush/types";
+import type { CommercialState } from "../commercial";
 import { ACCRUAL_UNITS, RATE_PERCENT, BORROW_STEP_CENTS, creditLimitCents, dayAccrual, emptyBank, RIG_RESALE, STRIKES_TO_FORECLOSE, USED_RIG_PRICE } from "../company/bank";
 import { CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, contractOffered, recoveryPaths, type Position } from "../company/recovery";
 import { candidatesFor, dayRateCents, emptyCrew, emptyRecord, type Driller, type DrillerRecord } from "../company/crew";
@@ -1193,7 +1194,7 @@ function settleMonth(ctx: Ctx, dayOf: number): void {
 // ── The Rush (M8b) ──────────────────────────────────────────────────────────────────────
 
 /** A piece of news reaches Beaumont, and the company hears it. */
-function tellNews(ctx: Ctx, n: { event: "spud" | "oil" | "gas" | "dry" | "shipments" | "line"; wellId: string | null; name?: string | null; operator: string | null; surveyId: string | null; x: number | null; y: number | null; depthFt: number | null; bbl: number | null; text: string }): void {
+function tellNews(ctx: Ctx, n: { event: "spud" | "oil" | "gas" | "dry" | "shipments" | "line" | "rig"; wellId: string | null; name?: string | null; operator: string | null; surveyId: string | null; x: number | null; y: number | null; depthFt: number | null; bbl: number | null; text: string }): void {
   ctx.schedule(ctx.now, "knowledge.news", { kind: "news", provenance: "hearsay", ...n, name: n.name ?? null } as unknown as Json);
   if (n.event !== "shipments") ctx.emit({ type: "rush.news", severity: "info", interrupt: n.event === "oil", data: { message: n.text } });
 }
@@ -1209,9 +1210,11 @@ function publicWells(st: OperationsState): PublicWell[] {
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * One day of the Rush: rival leases lapse or are held; and, if the field draws them, an operator
- * spuds a new well where the public facts point. Its outcome is decided by the ground now and
- * kept hidden until the day the well is done. No strike, no Rush.
+ * One day of the Rush: rival leases lapse or are held; ventures that waited too long for a rig give
+ * up; idle rigs are hired; sustained want of rigs sends one to the county; and, if the field draws
+ * them, an operator takes a lease where the public facts point and drills it when a rig can be had.
+ * A well's outcome is decided by the ground when it is spudded and kept hidden until it is done.
+ * No strike, no Rush (and before one, none of this touches the world: no contractor, no venture).
  */
 function rushDay(ctx: Ctx): void {
   const st = S(ctx);
@@ -1219,35 +1222,108 @@ function rushDay(ctx: Ctx): void {
   const now = ctx.now;
   for (const l of r.leases) {
     if (l.until > now) continue;
-    // Held while the operator has a well drilling or producing on it.
-    if (r.wells.some((w) => w.surveyId === l.surveyId && w.operator === l.operator && (w.status === "drilling" || w.status === "oil"))) l.until = now + RUSH.leaseDays * MINUTES_PER_DAY;
+    // Held while the operator has a well drilling or producing on it, or waits for a rig to drill it.
+    if (r.wells.some((w) => w.surveyId === l.surveyId && w.operator === l.operator && (w.status === "drilling" || w.status === "oil")) || (r.waiting ?? []).some((v) => v.surveyId === l.surveyId && v.operator === l.operator)) l.until = now + RUSH.leaseDays * MINUTES_PER_DAY;
   }
   r.leases = r.leases.filter((l) => l.until > now);
+  giveUpWaiting(ctx);
+  hireIdleRigs(ctx);
+  sendForRig(ctx);
   const pw = publicWells(st);
   const heat = excitement(pw, now);
   if (heat <= 0) return;
-  if (r.wells.filter((w) => w.status === "drilling").length >= RUSH.maxActive || r.wells.length >= RUSH.maxWells) return;
+  if (r.wells.length + (r.waiting?.length ?? 0) >= RUSH.maxWells) return;
   if (ctx.random("rush:spud") >= Math.min(RUSH.maxPerDay, RUSH.perDay * heat)) return;
   // Who: a newcomer, or an operator already in the field.
   const fresh = OPERATORS.filter((o) => !r.operators.includes(o));
   const operator = r.operators.length === 0 || (fresh.length > 0 && ctx.random("rush:who") < RUSH.newcomer) ? fresh[Math.floor(ctx.random("rush:new") * fresh.length)]! : r.operators[Math.floor(ctx.random("rush:old") * r.operators.length)]!;
   const companyLeased = st.leases.leases.filter((l) => l.status === "active" && l.expiresAt > now).map((l) => l.surveyId);
-  const wells = [...st.past, ...(st.well ? [st.well] : []), ...r.wells];
+  const wells = [...st.past, ...(st.well ? [st.well] : []), ...r.wells, ...(r.waiting ?? [])];
   const site = chooseSite({ wells: pw, allWells: wells, print: printedMap(ctx.seed), companyLeased, rivalLeases: r.leases, operator }, () => ctx.random("rush:site"));
   if (!site) return;
   if (!r.operators.includes(operator)) r.operators.push(operator);
-  if (!rivalHolder(r, site.surveyId, now)) r.leases.push({ surveyId: site.surveyId, operator, since: now, until: now + RUSH.leaseDays * MINUTES_PER_DAY });
-  const n = r.wells.filter((w) => w.operator === operator).length + 1;
-  const id = `rv-${r.next++}`;
-  const out = resolveRival(ctx.seed, site.x, site.y, ctx.random("rush:purse"), ctx.random("rush:luck"), ctx.random("rush:lost"));
-  const doneAt = now + out.days * MINUTES_PER_DAY;
-  // When it will finish is hidden (it follows from the ground): only the scheduled event holds it.
-  const well: RivalWell = { id, name: `${operator}'s No. ${n}`, operator, surveyId: site.surveyId, x: site.x, y: site.y, spudAt: now, knownAt: null, status: "drilling", depthFt: null };
-  r.wells.push(well);
-  st.field.pending[id] = { result: out.result, depthFt: out.depthFt };
-  ctx.schedule(doneAt, "rush.done", { id });
+  const held = !!rivalHolder(r, site.surveyId, now);
+  if (!held) r.leases.push({ surveyId: site.surveyId, operator, since: now, until: now + RUSH.leaseDays * MINUTES_PER_DAY });
+  // A venture: drilled at once if a contractor's rig stands idle, else it waits for one, publicly.
+  const venture: WaitingVenture = { id: `vt-${r.next++}`, operator, surveyId: site.surveyId, x: site.x, y: site.y, since: now };
+  r.contractors ??= [];
+  r.waiting ??= [];
+  const rig = idleRig(r.contractors);
+  if (rig) { spudRival(ctx, venture, rig); return; }
+  r.waiting.push(venture);
   const survey = surveyById(site.surveyId)?.name ?? "";
-  tellNews(ctx, { event: "spud", wellId: id, name: well.name, operator, surveyId: site.surveyId, x: site.x, y: site.y, depthFt: null, bbl: null, text: `${cap1(operator)} is putting up a derrick on the ${survey} survey.` });
+  const text = held ? `${cap1(operator)} wants another well on the ${survey} survey and is waiting on a rig.` : `${cap1(operator)} has leased the ${survey} survey and is waiting on a rig.`;
+  tellNews(ctx, { event: "rig", wellId: null, operator, surveyId: site.surveyId, x: site.x, y: site.y, depthFt: null, bbl: null, text });
+}
+
+/** A venture's well is spudded with a contractor's rig: the ground decides now what it will find, and keeps it hidden. */
+function spudRival(ctx: Ctx, v: WaitingVenture, rig: Contractor): void {
+  const st = S(ctx);
+  const r = st.rush;
+  const now = ctx.now;
+  const n = r.wells.filter((w) => w.operator === v.operator).length + 1;
+  const id = `rv-${r.next++}`;
+  const out = resolveRival(ctx.seed, v.x, v.y, ctx.random("rush:purse"), ctx.random("rush:luck"), ctx.random("rush:lost"));
+  // When it will finish is hidden (it follows from the ground): only the scheduled event holds it.
+  const well: RivalWell = { id, name: `${v.operator}'s No. ${n}`, operator: v.operator, surveyId: v.surveyId, x: v.x, y: v.y, spudAt: now, knownAt: null, status: "drilling", depthFt: null };
+  r.wells.push(well);
+  rig.wellId = id;
+  st.field.pending[id] = { result: out.result, depthFt: out.depthFt };
+  ctx.schedule(now + out.days * MINUTES_PER_DAY, "rush.done", { id });
+  const survey = surveyById(v.surveyId)?.name ?? "";
+  tellNews(ctx, { event: "spud", wellId: id, name: well.name, operator: v.operator, surveyId: v.surveyId, x: v.x, y: v.y, depthFt: null, bbl: null, text: `${cap1(v.operator)} is putting up a derrick on the ${survey} survey, with ${rig.name}'s rig.` });
+}
+
+/** Idle rigs are hired by the ventures that have waited longest (first come, first served). */
+function hireIdleRigs(ctx: Ctx): void {
+  const r = S(ctx).rush;
+  if (!r.waiting?.length || !r.contractors?.length) return;
+  for (let rig = idleRig(r.contractors); rig && r.waiting.length; rig = idleRig(r.contractors)) spudRival(ctx, r.waiting.shift()!, rig);
+}
+
+/** Ventures that have waited past their patience give their leases up. */
+function giveUpWaiting(ctx: Ctx): void {
+  const r = S(ctx).rush;
+  if (!r.waiting?.length) return;
+  const now = ctx.now;
+  const gone = r.waiting.filter((v) => now - v.since >= RIGS.ventureWaitDays * MINUTES_PER_DAY);
+  if (!gone.length) return;
+  r.waiting = r.waiting.filter((v) => !gone.includes(v));
+  for (const v of gone) {
+    // Its lease goes back, unless the operator holds that survey for a well of its own.
+    if (!r.wells.some((w) => w.surveyId === v.surveyId && w.operator === v.operator)) r.leases = r.leases.filter((l) => !(l.surveyId === v.surveyId && l.operator === v.operator));
+    const survey = surveyById(v.surveyId)?.name ?? "";
+    tellNews(ctx, { event: "rig", wellId: null, operator: v.operator, surveyId: v.surveyId, x: v.x, y: v.y, depthFt: null, bbl: null, text: `${cap1(v.operator)} has given up the ${survey} survey: no rig could be had.` });
+  }
+}
+
+/**
+ * Sustained want of rigs draws one to the county: when a venture has waited long enough, a
+ * contractor elsewhere sends a rig by rail (one at a time). Not one per waiting venture: rigs stay
+ * scarce while the field wants more than come. The contractor's plan is its own (private) until
+ * the rig comes in. It reads nothing of the company's money.
+ */
+function sendForRig(ctx: Ctx): void {
+  const st = S(ctx);
+  const r = st.rush;
+  if (!r.waiting?.length || !unmetDemand(r.waiting, ctx.now)) return;
+  const c: CommercialState = (st.commercial ??= { rigsEnRoute: 0 });
+  if (c.rigsEnRoute > 0) return;
+  c.rigsEnRoute++;
+  ctx.schedule(ctx.now + RIGS.railDays * MINUTES_PER_DAY, "rush.rigArrives", null);
+}
+
+/** A contractor's rig comes in by rail: it is for hire, and the longest-waiting venture takes it. */
+function rigArrives(ctx: Ctx): void {
+  const st = S(ctx);
+  const r = st.rush;
+  if (st.commercial && st.commercial.rigsEnRoute > 0) st.commercial.rigsEnRoute--;
+  r.contractors ??= [];
+  r.waiting ??= [];
+  const rig: Contractor = { id: `ct-${r.next++}`, name: contractorName(r.contractors.length), arrivedAt: ctx.now, wellId: null };
+  r.contractors.push(rig);
+  tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(rig.name)}'s rig has come in by rail to Beaumont, for hire.` });
+  hireIdleRigs(ctx);
 }
 
 /** How far into the pay a rival's well is opened (ft). */
@@ -1263,6 +1339,9 @@ function rushDone(ctx: Ctx, id: string): void {
   w.status = out.result;
   w.depthFt = out.depthFt;
   w.knownAt = ctx.now;
+  // Its rig is free again: the longest-waiting venture hires it at once, or it stands idle, for hire.
+  const rig = st.rush.contractors?.find((c) => c.wellId === w.id);
+  if (rig) rig.wellId = null;
   // The depth is the top of the pay, rounded to the foot: the well is opened a little into it, so
   // the tap finds the trap the well found rather than the rock just above it (M10 Stage 2: before,
   // about half of rival oil wells opened a private 63,000-bbl tank the geology does not hold).
@@ -1271,6 +1350,9 @@ function rushDone(ctx: Ctx, id: string): void {
   const ft = out.depthFt.toLocaleString("en-US");
   const text = out.result === "oil" ? `${cap1(w.name)} on the ${survey} survey came in, flowing oil from ${ft} ft.` : out.result === "gas" ? `${cap1(w.name)} on the ${survey} survey blew in gas at ${ft} ft.` : `${cap1(w.name)} on the ${survey} survey was abandoned dry at ${ft} ft.`;
   tellNews(ctx, { event: out.result, wellId: w.id, name: w.name, operator: w.operator, surveyId: w.surveyId, x: w.x, y: w.y, depthFt: out.depthFt, bbl: null, text });
+  if (!rig) return;
+  hireIdleRigs(ctx);
+  if (rig.wellId === null) tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(rig.name)}'s rig is done on ${w.name} and stands idle, for hire.` });
 }
 
 function notice(ctx: Ctx, message: string): void {
@@ -1364,6 +1446,9 @@ export const rig: System<Json> = {
     },
     "rush.done"(ctx, payload) {
       rushDone(ctx, String((payload as { id?: string })?.id ?? ""));
+    },
+    "rush.rigArrives"(ctx) {
+      rigArrives(ctx);
     },
     "rig.pulled"(ctx, payload) {
       const st = S(ctx);

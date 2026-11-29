@@ -17,6 +17,7 @@ import type { CasingString, DriveJob } from "./company/casing";
 import { dayRateCents, type Crew } from "./company/crew";
 import type { FieldState } from "./hidden/reservoir";
 import type { RushState } from "./rush/types";
+import type { CommercialState } from "./commercial";
 
 export type WellStatus = "rigging" | "drilling" | "stuck" | "gusher" | "dry";
 export type Operation = "rigup" | "bail" | "dress" | "case" | "fish" | "drive" | "swage";
@@ -139,6 +140,8 @@ export interface OperationsState {
   rush: RushState;
   /** M10a: the field's hauling, made when the field first has a well (absent before: no field, no hauling). */
   haul?: HaulState;
+  /** PRIVATE: counterparties' own plans (sim/commercial). Never in the view. Absent until the first one. */
+  commercial?: CommercialState;
   next: number;
 }
 

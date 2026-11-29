@@ -13,8 +13,8 @@
  *
  * The company's own private knowledge is its books and its notebook, which the player sees.
  *
- * Step 1 of the contract market defines the class and its seal; counterparties' state arrives with
- * later steps, each reviewed on its own. Imports no truth.
+ * Step 1 of the contract market defined the class and its seal; step 2 keeps here the contractors'
+ * own plans (a rig on its way to the county). Later steps add their money and notes. Imports no truth.
  */
 import type { AccountEvidence, SampleEvidence } from "../knowledge/types";
 
@@ -33,4 +33,13 @@ export interface PrivateNote {
   /** Whose hole it was. */
   for: string;
   evidence: AccountEvidence | SampleEvidence;
+}
+
+/**
+ * The county's contractors' private plans (step 2). Not in the view: Beaumont learns of a rig when
+ * it comes in by rail, not when a contractor somewhere decides to send it.
+ */
+export interface CommercialState {
+  /** Rigs a contractor has started for the county by rail, not yet arrived. */
+  rigsEnRoute: number;
 }
