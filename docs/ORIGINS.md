@@ -29,7 +29,7 @@ Origins need not be equally viable in every scenario. Historical circumstances d
 
 ---
 
-## 2. Rules (proposed)
+## 2. Rules (1–4 proposed; 5–6 adopted)
 1. **No geological privilege.** Origins do not alter geological truth or secretly improve discovery probabilities.
 2. **The same laws for every asset.** Every starting advantage remains subject to the same economic and physical laws as assets acquired during play. There are no:
    - permanent origin-specific modifiers;
@@ -38,8 +38,8 @@ Origins need not be equally viable in every scenario. Historical circumstances d
    - exclusive capabilities another company could not eventually acquire.
 3. **One shared economic simulation.** Contracting, speculation, financing and landholding are economic activities available to any company, not systems exclusive to an origin.
 4. **A different first hour.** Each origin must create a meaningfully different first-hour decision space, not the same decisions with different numbers.
-5. **Markets exist independently of the player.** *(Under investigation; not adopted.)* Economic opportunities arise from counterparties' needs, resources and incentives, not from the player's need for assistance.
-6. **Constrained counterparties first.** *(Under investigation; not adopted.)* Before full rival-company simulation (M14), counterparties are economically constrained: finite capital, equipment, capacity and obligations, conserved where they flow.
+5. **Markets exist independently of the player.** *(Adopted as a foundational rule; §7.)* Economic opportunities arise from counterparties' needs, resources and incentives, not from the player's need for assistance.
+6. **Economic participants operate with finite resources, capacity and obligations.** *(Adopted as a foundational rule; §7.)* Before full rival-company simulation (M14), counterparties are economically constrained: finite capital, equipment, capacity and obligations, conserved where they flow.
    - The aim is to replace abstractions with economics, not with more elaborate abstractions.
    - Assessed in `investigations/contract-market.md` §3.
 
@@ -85,7 +85,7 @@ Each has its first question: the decision its first hour turns on.
   There are no per-action approvals and no scripted demands.
 - **The distinction is agency:** it manages other people's capital.
   - Wealth and company building can diverge by design: investors may want dividends and an early sale, while the company needs reinvestment.
-- **Historical standing:** the Gladys City Oil, Gas & Manufacturing Co. was incorporated in 1892. It made three shallow attempts from 1893, all unsuccessful (`research/economics-1885-1905.md` §0, VERIFIED via the *Handbook of Texas*). Most investors then refused more money (popular secondary sources, §7; medium confidence). Its capitalisation is **not found** (`research/economics-1885-1905.md` §9).
+- **Historical standing:** the Gladys City Oil, Gas & Manufacturing Co. was incorporated in 1892. It made three shallow attempts from 1893, all unsuccessful (`research/economics-1885-1905.md` §0, VERIFIED via the *Handbook of Texas*). Most investors then refused more money (popular secondary sources, §8; medium confidence). Its capitalisation is **not found** (`research/economics-1885-1905.md` §9).
 
 ### The Landowner: "What is my land worth?" (deferred as an origin)
 - **Deferred** until a historically appropriate scenario exists.
@@ -137,11 +137,33 @@ Whether a scenario may change the start year, the frozen geology or the county i
 1. Is founder wealth separate from ownership needed, or is ownership enough?
 2. Does the Syndicate's ownership mechanic also serve contracts in which a contractor drills for a share of the oil (farm-outs) and a Wildcatter's promotion? That would be one shared "interests" mechanic.
 3. How many scenarios does BLACK GOLD need, and may they change the start year?
-4. Rules 5 and 6: adopt, revise or reject, after the contract-market investigation.
+4. ~~Rules 5 and 6: adopt, revise or reject.~~ Adopted (§7).
 
 ---
 
-## 7. Sources
+## 7. Decisions recorded (contract-market review)
+These are approved as design decisions. Implementation is **not** authorised: each build step is approved separately (`investigations/contract-market-plan.md`).
+
+1. **Rival ventures must hire finite drilling capacity.** This is a foundational simulation correction, not a mechanic exclusive to the Driller.
+2. **Contractors may act commercially on information legitimately observed during their operations.**
+   - Hidden geological truth, direct operational observations and public information are kept distinct.
+   - Confidentiality agreements and their enforcement are deferred until further historical investigation.
+3. **The minimum contract market supports footage and day contracts only.** Drilling for ownership shares is deferred until the ownership mechanic exists.
+4. **Both candidate rules are adopted as foundational rules (Rules 5 and 6):**
+   - markets exist independently of the player;
+   - economic participants operate with finite resources, capacity and obligations.
+
+### Design guardrails (recorded)
+- Equal economic constraints do not require equal simulation fidelity between the player and NPC participants.
+- The Driller origin must not become a guaranteed-profit loop, or a financially safer tutorial for the Operator path.
+- Economic opportunities must emerge from world conditions, not from the player's financial distress.
+- Historical uncertainty must stay explicitly documented, never silently resolved through invented mechanics.
+- Origins establish starting circumstances, not permanent character classes.
+- Career transitions emerge naturally through capital, assets, knowledge, relationships and opportunity.
+
+---
+
+## 8. Sources
 Historical claims are rated in `research/economics-1885-1905.md`, as in `M10-PLAN.md` §5. These are additional secondary sources from the Origins discussion:
 - [Texas Historical Commission: American Well & Prospecting Co.](https://atlas.thc.texas.gov/Details/5349008728)
 - [AOGHS: Prophet of Spindletop](https://aoghs.org/states/prophet-of-spindletop)

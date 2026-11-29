@@ -1,6 +1,6 @@
 # Investigation: a minimum viable two-sided contract-drilling market
 
-> **Status: read-only investigation, for review.**
+> **Status: read-only investigation; decisions recorded in §10.** The architecture and proposed build sequence are in `contract-market-plan.md`.
 > - Nothing here is implemented, approved or balanced. No simulation was run.
 > - Every gameplay system, parameter, geology version and golden hash stays frozen.
 > - **Context:** `ORIGINS.md` (PROPOSED / UNDER REVIEW) and `COMBINED-REVIEW.md`.
@@ -231,3 +231,15 @@ Measurement waits for approval. The method is fixed here before any build, so th
 2. Should information arbitrage by contractors be allowed, delayed, or priced through client secrecy?
 3. Footage and day forms only, with farm-outs waiting for the shared "interests" mechanic?
 4. Do Rules 5 and 6 survive this investigation as written? On the evidence here, yes: their test is conservation of money, rigs and days.
+
+---
+
+## 10. Decisions (contract-market review)
+1. **Approved: rival ventures hire finite drilling capacity** (§3.1). It is a foundational correction, not a mechanic exclusive to the Driller.
+2. **Approved: contractors may act on observations from their own operations** (§6, information arbitrage).
+   - Hidden truth, operational observation and public information stay distinct.
+   - Confidentiality is deferred, pending research.
+3. **Approved: footage and day contracts only.** Farm-outs wait for the ownership mechanic.
+4. **Approved: Rules 5 and 6 are adopted** (`ORIGINS.md` §2).
+
+The guardrails are recorded in `ORIGINS.md` §7. Implementation still needs approval, step by step (`contract-market-plan.md`).
