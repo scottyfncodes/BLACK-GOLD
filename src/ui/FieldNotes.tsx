@@ -139,7 +139,7 @@ const dollars = (n: number) => "$" + Math.floor(n).toLocaleString("en-US");
 function countyRecord(r: { wells: number; oil: number; dry: number } | undefined): string {
   if (!r || r.wells === 0) return "Nothing on record in the county yet";
   const ends = [r.oil && `${r.oil} with oil`, r.dry && `${r.dry} dry or lost`].filter(Boolean).join(", ");
-  return `On record in the county: ${r.wells === 1 ? "1 hole" : `${r.wells} holes`}${ends ? `: ${ends}` : ""}`;
+  return `On record in the county: ${r.wells === 1 ? "1 hole" : `${r.wells} holes`}${ends ? `, ${ends}` : ""}`;
 }
 
 /**
