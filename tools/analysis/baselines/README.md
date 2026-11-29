@@ -30,3 +30,13 @@ These are measurements of the game *before* a planned change, kept so that the c
 ### Not covered by this baseline
 - Feel, waiting, and whether alternatives are visible to a person. Scripted profiles cannot measure these (`docs/M10-PLAN.md` §6.5); the PLAYCRAFT first-hour score of 70 (§7.4) is the qualitative baseline.
 - The producing field and the Rush. Their baselines are the M10 harness outputs in `docs/M10-PLAN.md` §8c–§8f.
+
+## Step 3: the contract market with money (frozen 2026-11-29; accepted as complete)
+This is the regression and economic comparison baseline for step 4 and later steps. Do not tune toward it or away from it. The balancing concerns it records (contractor churn, repeated rail journeys, the 30-day dispatch equilibrium, contracts by the foot dominating, unverified economic assumptions) are acknowledged and deliberately left as they are (`docs/investigations/step3-plan.md` §6).
+
+| | |
+|---|---|
+| **Build** | main `27a2052` (PR #31) |
+| **Goldens** | ten-year `0ec7ccad790c9c`; field `0586983f20449a` |
+| **Rush and contractors** | `step3-rush-27a2052.jsonl.gz`: `tools/analysis/step2.harness.ts` over the 95 strike worlds, five years, passive (`WORLDS=240`). One row per world: rival wells, timing, waits, rigs present, departures, returns, terms, contractors' cash and margins, company worth. The uncompressed file's sha256 begins `12c2b60c997b82e9` |
+| **First hour** | `step3-first-hour-27a2052.m7.jsonl.gz`: the m7 harness, 240 worlds × 4 profiles. All 765 campaigns without oil are byte-identical to `first-hour-1bf9d90`. The uncompressed file's sha256 begins `543aa5e3a01e096d` |
