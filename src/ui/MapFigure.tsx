@@ -9,6 +9,8 @@ import type { Pt } from "../render/plate/kit";
 import { devOverlay } from "./devHook";
 
 export type Tool = "select" | "section" | "prospect" | "stake";
+/** Step 4: a stake made for a contractor's rig rather than the company's own: hire an idle rig, or wait in line. */
+export type HirePlan = { contractorId: string; depositCents: number; name: string } | { wait: true; depositCents: number } | null;
 
 interface Props {
   runtime: GameRuntime;
@@ -18,6 +20,7 @@ interface Props {
   tool: Tool;
   setTool: (t: Tool) => void;
   onOpenRig: () => void;
+  hirePlan?: HirePlan;
   /**
    * On a phone the notes sit below the map: a line on the map itself says what to do next, or
    * names what is selected and leads down to its notes.
@@ -34,7 +37,7 @@ const MAX_SCALE = 140;
 
 interface Cache { canvas: HTMLCanvasElement; view: MapView; dpr: number; print: unknown }
 
-export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, onOpenRig, cue }: Props) {
+export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, onOpenRig, hirePlan = null, cue }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState<Pt | null>(null);
@@ -42,8 +45,8 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
   const cache = useRef<Cache | null>(null);
   const dirty = useRef(true);
   const settle = useRef<number | undefined>(undefined);
-  const latest = useRef({ snap, selection, draft, tool, setTool, onOpenRig });
-  latest.current = { snap, selection, draft, tool, setTool, onOpenRig };
+  const latest = useRef({ snap, selection, draft, tool, setTool, onOpenRig, hirePlan });
+  latest.current = { snap, selection, draft, tool, setTool, onOpenRig, hirePlan };
 
   const minScale = () => { const v = view.current!; return Math.min(v.w / REGION.width, v.h / REGION.height) * 0.98; };
   const clampView = () => {
@@ -203,9 +206,13 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
         return;
       }
       if (t === "stake") {
-        const reason = runtime.command("rig.spud", { x: km[0], y: km[1] });
+        const plan = latest.current.hirePlan;
+        const reason = !plan ? runtime.command("rig.spud", { x: km[0], y: km[1] })
+          : "wait" in plan ? runtime.command("hire.wait", { x: km[0], y: km[1], depositCents: plan.depositCents })
+          : runtime.command("hire.engage", { x: km[0], y: km[1], contractorId: plan.contractorId, depositCents: plan.depositCents });
         latest.current.setTool("select");
-        if (!reason) latest.current.onOpenRig();
+        // Waiting in line stakes the spot; the rig is opened when one is hired.
+        if (!reason && !(plan && "wait" in plan)) latest.current.onOpenRig();
         return;
       }
       if (t === "prospect") {
@@ -251,7 +258,7 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
     dirty.current = true;
     scheduleSettle();
   };
-  const hint = tool === "section" ? (draft ? "Tap where the line should end." : "Tap where the line of section should begin.") : tool === "prospect" ? "Tap the centre of your prospect." : tool === "stake" ? "Tap where the derrick should stand." : null;
+  const hint = tool === "section" ? (draft ? "Tap where the line should end." : "Tap where the line of section should begin.") : tool === "prospect" ? "Tap the centre of your prospect." : tool === "stake" ? (hirePlan && "wait" in hirePlan ? "Tap where the derrick should stand when a rig is free." : hirePlan ? `Tap where ${hirePlan.name}'s derrick should stand.` : "Tap where the derrick should stand.") : null;
 
   return (
     <figure class="fig fig-map">

@@ -13,12 +13,12 @@
 import { CommandRejected, type Command, type Json, type System, type SystemContext } from "../core/engine";
 import { MINUTES_PER_DAY, toCalendar } from "../core/time";
 import { ftToM } from "../math/units";
-import { SURVEYS, insidePoly } from "../../content/geography/surveys";
+import { SURVEYS, insidePoly, type Survey } from "../../content/geography/surveys";
 import { generateGeology, rockAt, type Lithology, type RockAt } from "../geology/truth/model";
-import type { SampleEvidence } from "../knowledge/types";
+import type { AccountEvidence, SampleEvidence } from "../knowledge/types";
 import { readSpot } from "../knowledge/reading";
 import { accountOf, wellSpent } from "../company/account";
-import { accruedCents, COSTS, emptyOutcome, RIG_VALUE, STARTING_CASH, type Operation, type OperationsState, type Well } from "../operations";
+import { accruedCents, COSTS, emptyOutcome, RIG_VALUE, STARTING_CASH, type HiredRig, type Operation, type OperationsState, type Well } from "../operations";
 import { cashCents, debtCents, dollarsToCents, emptyLedger, pay, post, receive } from "../company/ledger";
 import { rngUnit } from "../core/rng";
 import { activeLease, askingTerms, emptyLeaseBook, ownerAccepts, publicNews, REFUSAL_DAYS, surveyById, termEnd, type PublicNews } from "../company/leases";
@@ -28,13 +28,13 @@ import { drawDay, drawWanted, emptyField, openTap, potentialToday } from "../hid
 import { baseRateCents, haulShare, newHaulState, nextFactor, nextTeams, railPoint, teamDaysPerBbl, worthHauling, type HaulState } from "../company/haul";
 import { LINE, lineCentsPerBbl, lineFor, lineOpen, PURCHASERS, worthALine, type GatheringLine } from "../company/purchaser";
 import { resolveRival } from "../hidden/rivals";
-import { chooseSite, contractorName, excitement, idleRig, OPERATORS, present, RIGS, RUSH, unmetDemand, venturesPerDay } from "../rush/decide";
+import { chooseSite, contractorName, excitement, HOLE, idleRig, OPERATORS, present, RIGS, RUSH, unmetDemand, venturesPerDay } from "../rush/decide";
 import { emptyRush, rivalHolder, type Contractor, type PublicWell, type RivalWell, type WaitingVenture } from "../rush/types";
 import type { CommercialState, ContractorBooks } from "../commercial";
-import { affordableFt, CONTRACT, leaves, priorJobCents, settlement, termsFor, ventureCapitalCents } from "../commercial/contracts";
+import { affordableFt, CONTRACT, depositLimits, leaves, MIN_DEPOSIT_CENTS, priorJobCents, settlement, termsFor, termsForFt, ventureCapitalCents } from "../commercial/contracts";
 import { ACCRUAL_UNITS, RATE_PERCENT, BORROW_STEP_CENTS, creditLimitCents, dayAccrual, emptyBank, RIG_RESALE, STRIKES_TO_FORECLOSE, USED_RIG_PRICE } from "../company/bank";
 import { CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, contractOffered, recoveryPaths, type Position } from "../company/recovery";
-import { candidatesFor, dayRateCents, emptyCrew, emptyRecord, type Driller, type DrillerRecord } from "../company/crew";
+import { candidatesFor, contractorDriller, dayRateCents, emptyCrew, emptyRecord, type Driller, type DrillerRecord } from "../company/crew";
 import { abilityOf } from "../hidden/drillers";
 import { assess, noFootage, type Advice, type Observations } from "../company/judgement";
 import { MAX_NOTES, type DeclineMemo, type DrillerNote, type Recommendation } from "../company/crew";
@@ -191,12 +191,35 @@ function bail(ctx: Ctx, w: Well): void {
   report(ctx, "bailed", `Bailed at ${Math.round(w.depthFt)} ft: ${sample.call}.${tell}${heaved}`, false);
 }
 
+/** Step 4: the contractor whose rig is on the company's well, if it is hired. */
+function hiredBy(st: OperationsState, w: Well | null | undefined): Contractor | undefined {
+  return w?.hired ? st.rush.contractors?.find((c) => c.id === w.hired!.contractor) : undefined;
+}
+
+/** A contractor's driller (made on its arrival; a contractor from before step 4 is given his). */
+function drillerOfContractor(seed: string, c: Contractor): Driller {
+  return (c.driller ??= contractorDriller(seed, c.id));
+}
+
 /**
- * How the company's driller works the line: from his hidden ability and his temperament.
+ * Step 4, operator and driller apart: the man working this hole. On the company's own rig, the
+ * company's driller; on a hired rig, the contractor's. Every judgement of the hole is his.
+ */
+function drillerOf(ctx: Ctx, w: Well): Driller {
+  const st = S(ctx);
+  const c = hiredBy(st, w);
+  return c ? drillerOfContractor(ctx.seed, c) : st.crew.driller;
+}
+
+/** By the foot, the contractor carries the hole: its driller decides fishing and when a hole is lost. */
+const byFoot = (w: Well) => w.hired?.form === "footage";
+
+/**
+ * How the driller works the line: from his hidden ability and his temperament.
  * Temperament is a tendency (how far he leads the line, how soon he bails), not a skill.
  */
-function habits(ctx: Ctx): { lead: number; spread: number; lapse: number; bailAt: number; dressAt: number } {
-  const d = S(ctx).crew.driller, a = abilityOf(ctx.seed, d.id);
+function habits(ctx: Ctx, w: Well): { lead: number; spread: number; lapse: number; bailAt: number; dressAt: number } {
+  const d = drillerOf(ctx, w), a = abilityOf(ctx.seed, d.id);
   const t = d.temperament;
   return {
     lead: 1.2 + (t === "aggressive" ? 0.5 : t === "cautious" ? -0.3 : 0),
@@ -224,18 +247,24 @@ function caseNow(ctx: Ctx, w: Well): void {
 function fishNow(ctx: Ctx, w: Well, memo = ""): void {
   if (w.status !== "stuck" || w.busy) throw new CommandRejected("The tools are not stuck.");
   const st = S(ctx);
+  // Step 4: by the foot, the contractor pays for its own fishing.
+  const contractor = byFoot(w) ? hiredBy(st, w) : undefined;
+  const charge = (cents: number, what: string) => {
+    if (contractor) { const b = booksOf(st, contractor); b.cashCents -= cents; b.spentCents += cents; b.marginCents -= cents; return; }
+    pay(st.ledger, ctx.now, "drilling", what, "drilling", cents, { wellId: w.id, surveyId: w.surveyId });
+  };
   if (w.collapse) {
     // Swaging the crushed pipe: dear, slow, and never a sure thing; after a few tries there is nothing to hold.
     if (w.collapse.attempts >= DRIVE.swageAttempts) throw new CommandRejected("There is nothing left in the hole to take hold of. The hole is lost.");
-    if (available(st) < DRIVE.swageCents) throw new CommandRejected(`A swaging job costs $${DRIVE.swageCents / 100}.`);
-    pay(st.ledger, ctx.now, "drilling", `Swaging job on the collapsed pipe in the ${w.name}${memo}`, "drilling", DRIVE.swageCents, { wellId: w.id, surveyId: w.surveyId });
+    if (contractor ? booksOf(st, contractor).cashCents < DRIVE.swageCents : available(st) < DRIVE.swageCents) throw new CommandRejected(`A swaging job costs $${DRIVE.swageCents / 100}.`);
+    charge(DRIVE.swageCents, `Swaging job on the collapsed pipe in the ${w.name}${memo}`);
     recordOf(st, w).fishing++;
     w.fishCount++;
     startOp(ctx, w, "swage");
     return;
   }
-  if (available(st) < dollarsToCents(COSTS.fishing)) throw new CommandRejected(`A fishing job costs $${COSTS.fishing}.`);
-  pay(st.ledger, ctx.now, "drilling", `Fishing job on the ${w.name}${memo}`, "drilling", dollarsToCents(COSTS.fishing), { wellId: w.id, surveyId: w.surveyId });
+  if (contractor ? booksOf(st, contractor).cashCents < dollarsToCents(COSTS.fishing) : available(st) < dollarsToCents(COSTS.fishing)) throw new CommandRejected(`A fishing job costs $${COSTS.fishing}.`);
+  charge(dollarsToCents(COSTS.fishing), `Fishing job on the ${w.name}${memo}`);
   recordOf(st, w).fishing++;
   w.fishCount++;
   startOp(ctx, w, "fish");
@@ -285,7 +314,7 @@ function driveTick(ctx: Ctx, w: Well): void {
   const st = S(ctx);
   const d = w.drive!;
   if (d.refused && !d.pounding) return; // waiting on the call: rig time runs on
-  const man = st.crew.driller, a = abilityOf(ctx.seed, man.id);
+  const man = drillerOf(ctx, w), a = abilityOf(ctx.seed, man.id);
   const here = rock(ctx, w, d.shoeFt + 0.5);
   const s = runningAt(ctx.seed, w.x, w.y, d.shoeFt);
   const reach = DRIVE_REACH_FT * DRIVE_DIAMETER[d.size]! * (0.6 + 0.8 * a.feel) * (0.85 + 0.3 * rngUnit(ctx.seed, "drive", w.id, d.size));
@@ -526,7 +555,7 @@ function doAgreed(ctx: Ctx, w: Well): void {
     note(ctx, w.id, "acted", a.kind === "case" ? "Running the pipe, as agreed." : "Putting the drive head on, as agreed.");
   } catch (err) {
     if (!(err instanceof CommandRejected)) throw err;
-    notice(ctx, `${st.crew.driller.name} could not ${a.kind === "case" ? "run the pipe" : "drive the pipe"}: ${err.message}`);
+    notice(ctx, `${drillerOf(ctx, w).name} could not ${a.kind === "case" ? "run the pipe" : "drive the pipe"}: ${err.message}`);
   }
 }
 
@@ -542,16 +571,18 @@ function reserveCents(st: OperationsState): number {
 /** What the driller would say of the hole now, in a sentence (words only: it changes nothing). */
 function standingCounsel(ctx: Ctx, w: Well): string {
   const st = S(ctx);
-  const a = abilityOf(ctx.seed, st.crew.driller.id);
+  const man = drillerOf(ctx, w);
+  const a = abilityOf(ctx.seed, man.id);
   const bucket = Math.floor(w.depthFt / 25);
-  const advice = assess(observe(st, w, ctx.now), a, st.crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
+  const advice = assess(observe(st, w, ctx.now), a, man.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
   if (!advice) return "";
-  return advice.kind === "abandon" ? ` ${st.crew.driller.name}'s counsel stands: plug it.` : advice.kind === "fish" ? ` ${st.crew.driller.name}'s counsel: a fishing job, about ${usd(advice.costCents)}.` : "";
+  return advice.kind === "abandon" ? ` ${man.name}'s counsel stands: plug it.` : advice.kind === "fish" ? ` ${man.name}'s counsel: a fishing job, about ${usd(advice.costCents)}.` : "";
 }
 
 function consult(ctx: Ctx, w: Well): void {
   const st = S(ctx);
   const crew = st.crew;
+  const man = drillerOf(ctx, w);
   const status = w.status as Well["status"];
   // Advice left unanswered while an hour of play ran on is taken as "drill on"; so is advice the hole has outrun.
   if (crew.pending && (crew.pending.wellId !== w.id || ctx.now > crew.pending.t + ADVICE_LAPSE_MINUTES || status === "gusher" || status === "dry" || !w.auto)) {
@@ -559,19 +590,21 @@ function consult(ctx: Ctx, w: Well): void {
     const kind = crew.pending.kind;
     decline(ctx, crew.pending);
     // Advice left unanswered is taken as an answer: he says what he took it to mean, so silence is never lost.
-    if (lapsed) notice(ctx, `${crew.driller.name}: no word from you, so ${status === "stuck" ? `${kind === "fish" ? "no fishing job" : "the hole is not plugged"}: the tools stay fast at ${Math.round(w.depthFt)} ft, and the crew waits on your order` : kind === "case" || kind === "drive" ? "no pipe: I'll drill on with the hole open" : "I'll keep at it"}.`);
+    if (lapsed) notice(ctx, `${man.name}: no word from you, so ${status === "stuck" ? `${kind === "fish" ? "no fishing job" : "the hole is not plugged"}: the tools stay fast at ${Math.round(w.depthFt)} ft, and the crew waits on your order` : kind === "case" || kind === "drive" ? "no pipe: I'll drill on with the hole open" : "I'll keep at it"}.`);
   }
   if (crew.pending) return;
   if (!w.auto || w.busy || (status !== "drilling" && status !== "stuck")) return;
-  const a = abilityOf(ctx.seed, crew.driller.id);
+  const a = abilityOf(ctx.seed, man.id);
   const bucket = Math.floor(w.depthFt / 25);
   const seen = observe(st, w, ctx.now);
-  let advice = assess(seen, a, crew.driller.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
+  let advice = assess(seen, a, man.temperament, rngUnit(ctx.seed, "judge", w.id, bucket), rngUnit(ctx.seed, "judge2", w.id, bucket));
   if (!advice) return;
+  // Step 4: by the foot, fishing and giving a hole up are the contractor's calls and the contractor's money.
+  if (byFoot(w) && (advice.kind === "fish" || advice.kind === "abandon" || advice.kind === "stalled")) { contractorDecides(ctx, w, advice.kind); return; }
   const now = circumstances(st, w, ctx.now);
   if (stillDeclined(crew.declined[advice.kind], now, advice.kind)) {
     // A remedy declined does not silence a hole that makes no footage.
-    const stall = advice.kind === "stalled" ? null : noFootage(seen, a, crew.driller.temperament);
+    const stall = advice.kind === "stalled" ? null : noFootage(seen, a, man.temperament);
     if (!stall || stillDeclined(crew.declined.stalled, now, "stalled")) return;
     advice = stall;
   }
@@ -595,7 +628,7 @@ function consult(ctx: Ctx, w: Well): void {
       else fishNow(ctx, w, " (on the driller's judgement)");
       crew.orders.spentCents += advice.costCents;
       note(ctx, w.id, "acted", `${advice.text} Done, on my own judgement.`);
-      notice(ctx, `${crew.driller.name}: ${advice.kind === "case" ? `ran the ${pipe}` : advice.kind === "drive" ? `began driving the ${pipe}` : "a fishing job"} on his own judgement, about $${Math.ceil(advice.costCents / 100)}.`);
+      notice(ctx, `${man.name}: ${advice.kind === "case" ? `ran the ${pipe}` : advice.kind === "drive" ? `began driving the ${pipe}` : "a fishing job"} on his own judgement, about $${Math.ceil(advice.costCents / 100)}.`);
       return;
     } catch (err) {
       if (!(err instanceof CommandRejected)) throw err;
@@ -604,7 +637,27 @@ function consult(ctx: Ctx, w: Well): void {
   const why = crew.orders.authority === "judgement" && spends ? (!within ? " That is past this month's allowance, so I'm asking." : !reserve ? " That would leave too little in hand, so I'm asking." : "") : "";
   crew.pending = { id: crew.nextId++, kind: advice.kind, t: ctx.now, wellId: w.id, text: advice.text + why, costCents: advice.costCents };
   note(ctx, w.id, "advice", advice.text);
-  ctx.emit({ type: "driller.advice", severity: "notice", interrupt: true, data: { id: crew.pending.id, kind: advice.kind, message: `${crew.driller.name}: ${advice.text}${why}` } });
+  ctx.emit({ type: "driller.advice", severity: "notice", interrupt: true, data: { id: crew.pending.id, kind: advice.kind, message: `${man.name}: ${advice.text}${why}` } });
+}
+
+/**
+ * By the foot, the contractor's driller decides a stuck or stalled hole himself, at the contractor's
+ * cost: he fishes while he judges it worth it, and gives the hole up when he does not (a lost hole
+ * earns the contractor nothing; the company has paid only its derrick and pipe).
+ */
+function contractorDecides(ctx: Ctx, w: Well, kind: "fish" | "abandon" | "stalled"): void {
+  const man = drillerOf(ctx, w);
+  if (kind === "fish") {
+    try {
+      fishNow(ctx, w, ` (${hiredBy(S(ctx), w)?.name ?? "the contractor"}'s account)`);
+      note(ctx, w.id, "acted", "A fishing job, at the contractor's cost: the hole is ours to make by the foot.");
+      return;
+    } catch (err) {
+      if (!(err instanceof CommandRejected)) throw err;
+    }
+  }
+  w.hired!.lost = true;
+  finish(ctx, w, "dry", `${man.name} has given the ${w.name} up as lost at ${Math.round(w.depthFt)} ft. Drilled by the foot, the hole is the contractor's loss.`);
 }
 
 /** Men looking for work in Beaumont: a fresh handful each month. */
@@ -616,8 +669,9 @@ function refreshCandidates(ctx: Ctx): void {
   st.crew.candidates = candidatesFor(ctx.seed, month).filter((d: Driller) => d.id !== st.crew.driller.id);
 }
 
-/** The record of the driller in charge of a well. */
+/** The record of the driller in charge of a well: a contractor's driller's is Beaumont's (public), the company's men's the company's. */
 function recordOf(st: OperationsState, w: Well): DrillerRecord {
+  if (w.hired) return ((st.rush.drillerRecords ??= {})[w.driller] ??= emptyRecord());
   return (st.crew.records[w.driller] ??= emptyRecord());
 }
 
@@ -671,6 +725,8 @@ function finish(ctx: Ctx, w: Well, status: "gusher" | "dry", outcome: string): v
   const account = accountOf(st0, w, status === "dry" ? "dry" : outcome.startsWith("OIL") ? "oil" : "gas", outcome);
   st0.notebook.push({ ...account, id: `acct-${w.id}`, t: ctx.now });
   ctx.schedule(ctx.now, "knowledge.account", account as unknown as Json);
+  // Step 4: a hired rig is settled against the deposit, and its contractor keeps its own note of the hole.
+  if (w.hired) settleHired(ctx, w, status === "dry" && (w.status === "stuck" || !!w.collapse || !!w.hired.lost), { ...account, id: `acct-${w.id}`, t: ctx.now });
   const rec = recordOf(S(ctx), w);
   if (status === "gusher" && outcome.startsWith("OIL")) rec.oil++;
   else rec.dry++;
@@ -691,7 +747,7 @@ function drill(ctx: Ctx, w: Well): void {
   const here = rock(ctx, w, w.depthFt + 0.5);
   // The driller (if delegated) works the temper screw by his own feel and habits.
   if (w.auto) {
-    const h = habits(ctx);
+    const h = habits(ctx, w);
     let want = w.depthFt + h.lead + (ctx.random("rig:auto") - 0.5) * h.spread;
     // Now and then even a good man lets the line run slack for a spell.
     if (ctx.random("rig:lapse") < h.lapse) want += 4;
@@ -800,7 +856,7 @@ function complete(ctx: Ctx, w: Well, op: Operation): void {
     case "swage": {
       const st = S(ctx);
       const c = w.collapse!;
-      const a = abilityOf(ctx.seed, st.crew.driller.id);
+      const a = abilityOf(ctx.seed, drillerOf(ctx, w).id);
       // How badly it is crushed is the ground's and the blow's doing (hidden); past a point nothing opens it.
       const sev = collapseSeverity(ctx.seed, w.id, c.atFt, runningAt(ctx.seed, w.x, w.y, c.atFt));
       const chance = sev >= 0.75 ? 0 : (1 - sev / 0.75) ** 0.6 * (0.45 + 0.5 * a.feel) * (1 - c.atFt / 3000) * (st.tools.driveHead ? 1 : 0.75) * 0.6 ** c.attempts;
@@ -869,6 +925,8 @@ export function positionOf(st: OperationsState, seed: string, now: number): Posi
     },
     derrickCents: dollarsToCents(COSTS.rigUp),
     dayCents: dayRateCents(st.crew),
+    contractorsInCounty: (st.rush.contractors?.length ?? 0) > 0,
+    waitingForRig: (st.rush.waiting ?? []).some((v) => !!v.company),
   };
 }
 
@@ -951,6 +1009,16 @@ function guard(ctx: Ctx, w: Well, before: number): void {
   const st = S(ctx);
   const status = w.status as Well["status"];
   if (status === "gusher" || status === "dry") return;
+  // Step 4: a hired rig's crew works on its own; by the foot its time is the contractor's, by the day the deposit's.
+  if (w.hired) {
+    const idle = !w.busy && status === "stuck";
+    w.idleTicks = idle && !byFoot(w) ? w.idleTicks + 1 : 0;
+    if (idle && !byFoot(w) && w.idleTicks % IDLE_WARN_TICKS === 0) {
+      const hours = Math.round((w.idleTicks * TICK_MINUTES) / 60);
+      report(ctx, "idle", `The tools are still stuck in the ${w.name} and ${drillerOf(ctx, w).name}'s crew is waiting (${hours} h). By the day, the time is the company's at ${usd(CONTRACT.dayRateCents)} a day: fish for them or abandon the hole.${standingCounsel(ctx, w)}`, true);
+    }
+    return;
+  }
   const idle = !w.busy && ((status === "drilling" && !w.auto && !w.feeding && w.depthFt - before < 1e-9) || status === "stuck");
   w.idleTicks = idle ? w.idleTicks + 1 : 0;
   if (idle && w.idleTicks % IDLE_WARN_TICKS === 0) {
@@ -1269,7 +1337,7 @@ function spudRival(ctx: Ctx, v: WaitingVenture, rig: Contractor): void {
   // contractor's own money lets it offer; together they say how deep the hole can go.
   const capitalCents = ventureCapitalCents(ctx.random("rush:purse"));
   const books = booksOf(st, rig);
-  const form = termsFor(books.cashCents, capitalCents);
+  const form = termsFor(books.cashCents, capitalCents, books);
   const out = resolveRival(ctx.seed, v.x, v.y, affordableFt(capitalCents, form), ctx.random("rush:luck"), ctx.random("rush:lost"));
   (commercialOf(st).contracts ??= {})[id] = { contractor: rig.id, form, capitalCents: capitalCents - CONTRACT.derrickCents, startedAt: now };
   // When it will finish is hidden (it follows from the ground): only the scheduled event holds it.
@@ -1284,9 +1352,21 @@ function spudRival(ctx: Ctx, v: WaitingVenture, rig: Contractor): void {
 
 /** Idle rigs are hired by the ventures that have waited longest (first come, first served). */
 function hireIdleRigs(ctx: Ctx): void {
-  const r = S(ctx).rush;
+  const st = S(ctx);
+  const r = st.rush;
   if (!r.waiting?.length || !r.contractors?.length) return;
-  for (let rig = idleRig(r.contractors); rig && r.waiting.length; rig = idleRig(r.contractors)) spudRival(ctx, r.waiting.shift()!, rig);
+  for (let rig = idleRig(r.contractors); rig && r.waiting.length; rig = idleRig(r.contractors)) {
+    const v = r.waiting.shift()!;
+    if (!v.company) { spudRival(ctx, v, rig); continue; }
+    // Step 4: the company's turn. It needs a derrick and its deposit in hand now, and no hole going.
+    const busy = st.well && st.well.status !== "gusher" && st.well.status !== "dry";
+    const survey = surveyById(v.surveyId);
+    if (busy || !survey || !activeLease(st.leases, v.surveyId, ctx.now) || available(st) < dollarsToCents(COSTS.rigUp) + v.company.depositCents) {
+      notice(ctx, `${cap1(rig.name)}'s rig came free for the company's turn, but ${busy ? "a well is going" : !survey || !activeLease(st.leases, v.surveyId, ctx.now) ? "the lease is gone" : "the company has not the money for the derrick and the deposit"}: the place in line is given up.`);
+      continue;
+    }
+    engageHired(ctx, rig, v.surveyId, v.x, v.y, v.company.depositCents);
+  }
 }
 
 /** Ventures that have waited past their patience give their leases up. */
@@ -1294,7 +1374,8 @@ function giveUpWaiting(ctx: Ctx): void {
   const r = S(ctx).rush;
   if (!r.waiting?.length) return;
   const now = ctx.now;
-  const gone = r.waiting.filter((v) => now - v.since >= RIGS.ventureWaitDays * MINUTES_PER_DAY);
+  // The company keeps its own place in line as long as it likes (it may give it up).
+  const gone = r.waiting.filter((v) => !v.company && now - v.since >= RIGS.ventureWaitDays * MINUTES_PER_DAY);
   if (!gone.length) return;
   r.waiting = r.waiting.filter((v) => !gone.includes(v));
   for (const v of gone) {
@@ -1383,6 +1464,116 @@ function idleRigsDay(ctx: Ctx, heat: number): void {
   }
 }
 
+/** Step 4: a hired rig works the tools itself: the company directs the hole, it does not drive the line. */
+function noHands(w: Well): void {
+  if (w.hired) throw new CommandRejected("The contractor's crew works the tools. Give your orders for the hole: pipe, depth, or to stop.");
+}
+
+/** Step 4: where a hired well would go (the same rules as staking the company's own). */
+function hireSite(ctx: Ctx, p: { x?: unknown; y?: unknown }): Survey {
+  const st = S(ctx);
+  if (st.well && st.well.status !== "gusher" && st.well.status !== "dry") throw new CommandRejected("You already have a well going.");
+  if (!(st.rush.contractors ?? []).length) throw new CommandRejected("No drilling contractor has come to the county yet.");
+  if (typeof p?.x !== "number" || typeof p?.y !== "number") throw new CommandRejected("Choose a place to drill.");
+  const survey = SURVEYS.find((s) => insidePoly(s.poly, p.x as number, p.y as number));
+  if (!survey) throw new CommandRejected("Drill on surveyed land.");
+  if (!activeLease(st.leases, survey.id, ctx.now)) throw new CommandRejected(`You hold no lease on the ${survey.name} survey. Lease it first.`);
+  if (st.well?.pullingUntil) throw new CommandRejected("The rig is pulling casing from the last hole.");
+  return survey;
+}
+
+/** Step 4: a deposit, in whole cents, at least the least a hole may be contracted for. */
+function depositOf(p: { depositCents?: unknown }, least = MIN_DEPOSIT_CENTS): number {
+  const d = p?.depositCents;
+  if (typeof d !== "number" || !Number.isFinite(d) || d < least) throw new CommandRejected(`Set aside at least $${Math.ceil(least / 100)}.`);
+  return Math.round(d);
+}
+
+/**
+ * Step 4: the company's well, drilled with a contractor's rig. The company pays its derrick and sets
+ * the deposit aside; the terms are the contractor's (by the foot only when it could stand to lose
+ * the hole, at the pace it reckons by); the deposit sets how deep or how long.
+ */
+function engageHired(ctx: Ctx, rig: Contractor, surveyId: string, x: number, y: number, depositCents: number): void {
+  const st = S(ctx);
+  const survey = surveyById(surveyId)!;
+  const books = booksOf(st, rig);
+  const form = termsForFt(books.cashCents, depositLimits(depositCents, "footage").limitFt!, books);
+  const man = drillerOfContractor(ctx.seed, rig);
+  if (st.well) st.past.push(st.well);
+  const n = st.past.length + 1;
+  const id = `ours-${n}`;
+  pay(st.ledger, ctx.now, "drilling", `Derrick raised for the ${survey.name} No. ${n}`, "drilling", dollarsToCents(COSTS.rigUp), { wellId: id, surveyId });
+  post(st.ledger, ctx.now, "drilling", `Set aside with ${rig.name} for the ${survey.name} No. ${n}, ${form === "footage" ? "by the foot" : "by the day"}`, [{ account: "deposit", cents: depositCents }, { account: "cash", cents: -depositCents }], { wellId: id, surveyId });
+  const hired: HiredRig = { contractor: rig.id, form, depositCents, ...depositLimits(depositCents, form) };
+  st.well = {
+    id, name: `${survey.name} No. ${n}`, x, y, surveyId, spudAt: ctx.now,
+    status: "rigging", depthFt: 0, reachFt: 1, fillFt: 0, sharp: 1, casedFt: 0, openSandFt: 0,
+    feeding: false, auto: true, busy: null, lastBailFt: 0, rop: 0, contact: 0, idleTicks: 0, lowFundsWarned: false, strings: [], leakFt: 0, waterFt: [], driller: man.id, fishCount: 0, drive: null, collapse: null, lastInflow: 0, lastBailAt: ctx.now, sandInFt: 0,
+    hired,
+  };
+  rig.wellId = id;
+  recordOf(st, st.well).wells++;
+  startOp(ctx, st.well, "rigup");
+  ctx.schedule(ctx.now + TICK_MINUTES, "rig.tick");
+  const terms = form === "footage" ? `by the foot at ${usd(CONTRACT.footageCents)}, to ${hired.limitFt} ft` : `by the day at ${usd(CONTRACT.dayRateCents)}, for ${hired.limitDays} days`;
+  notice(ctx, `${cap1(rig.name)}'s rig is going up over the ${st.well.name}, ${man.name} driving the tools: ${terms}.`);
+  tellNews(ctx, { event: "spud", wellId: id, name: st.well.name, operator: "the company", surveyId, x, y, depthFt: null, bbl: null, text: `The company is putting up a derrick on the ${survey.name} survey, with ${rig.name}'s rig.` });
+}
+
+/** Step 4: the deposit runs out (by the foot at the depth it buys, by the day at the days it buys): the hole stops there. Warned before. */
+function contractRunOut(ctx: Ctx, w: Well): boolean {
+  const h = w.hired!;
+  const days = Math.ceil((ctx.now - w.spudAt) / MINUTES_PER_DAY);
+  const used = h.form === "footage" ? w.depthFt / h.limitFt! : days / h.limitDays!;
+  if (used >= 1) {
+    finish(ctx, w, "dry", h.form === "footage" ? `The ${w.name} has reached ${h.limitFt} ft, as deep as the deposit pays for. It is plugged there.` : `The deposit's ${h.limitDays} days are run on the ${w.name}. It is plugged at ${Math.round(w.depthFt)} ft.`);
+    return true;
+  }
+  if (!h.warned && used >= 0.85) {
+    h.warned = true;
+    report(ctx, "lowfunds", h.form === "footage" ? `The ${w.name} is at ${Math.round(w.depthFt)} ft; the deposit pays to ${h.limitFt} ft. Set more aside to go deeper, or it stops there.` : `The ${w.name} has run ${days} of the deposit's ${h.limitDays} days. Set more aside to go on, or it stops.`, true);
+  }
+  return false;
+}
+
+/**
+ * Step 4: a hired hole is done. The company owes what the terms say (by the foot, the feet made,
+ * nothing if the hole was lost; by the day, every day), paid from its deposit; the rest of the deposit
+ * comes back. The contractor's books take the pay against its crew's days, it learns its pace from the
+ * hole, keeps its note of it, and its rig is free for the next in line.
+ */
+function settleHired(ctx: Ctx, w: Well, lost: boolean, account: AccountEvidence): void {
+  const st = S(ctx);
+  const h = w.hired!;
+  const rig = hiredBy(st, w);
+  const days = Math.max(1, Math.ceil((ctx.now - w.spudAt) / MINUTES_PER_DAY));
+  const ft = Math.min(Math.round(w.depthFt), h.limitFt ?? Infinity);
+  const { owedCents, costCents } = settlement(h.form, ft, Math.min(days, h.limitDays ?? days), lost);
+  const owed = Math.min(owedCents, h.depositCents);
+  const back = h.depositCents - owed;
+  const lines: { account: "deposit" | "drilling" | "cash"; cents: number }[] = [{ account: "deposit", cents: -h.depositCents }];
+  if (owed > 0) lines.push({ account: "drilling", cents: owed });
+  if (back > 0) lines.push({ account: "cash", cents: back });
+  post(st.ledger, ctx.now, "drilling", `Settled with ${rig?.name ?? "the contractor"} for the ${w.name}: ${usd(owed)}${back > 0 ? `, ${usd(back)} back` : ""}`, lines, { wellId: w.id, surveyId: w.surveyId });
+  if (!rig) return;
+  const b = booksOf(st, rig);
+  // By the day the crew's days past the deposit are not worked (the hole stops); by the foot the contractor carries them.
+  const crewCost = h.form === "day" ? Math.min(days, h.limitDays ?? days) * CONTRACT.workDayCents : costCents;
+  b.cashCents += owed - crewCost;
+  b.earnedCents += owed;
+  b.spentCents += crewCost;
+  b.marginCents += owed - crewCost;
+  b.jobs++;
+  if (h.form === "footage" && lost) b.lostByFoot++;
+  b.fullFeet = (b.fullFeet ?? 0) + Math.round(w.depthFt);
+  b.fullDrillDays = (b.fullDrillDays ?? 0) + Math.max(1, days - HOLE.rigUpDays);
+  ((commercialOf(st).notes ??= {})[rig.id] ??= []).push({ holder: rig.id, capacity: "contractor", for: "the company", evidence: account });
+  rig.wellId = null;
+  hireIdleRigs(ctx);
+  if (rig.wellId === null) tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(rig.name)}'s rig is done on the company's ${w.name} and stands idle, for hire.` });
+}
+
 /** A contractor's rig comes in by rail: it is for hire, and the longest-waiting venture takes it. */
 function rigArrives(ctx: Ctx): void {
   const st = S(ctx);
@@ -1400,7 +1591,8 @@ function rigArrives(ctx: Ctx): void {
     back.arrivedAt = ctx.now;
     tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(back.name)}'s rig has come back to Beaumont by rail, for hire.` });
   } else {
-    const rig: Contractor = { id: `ct-${r.next++}`, name: contractorName(r.contractors.length), arrivedAt: ctx.now, wellId: null };
+    const id = `ct-${r.next++}`;
+    const rig: Contractor = { id, name: contractorName(r.contractors.length), arrivedAt: ctx.now, wellId: null, driller: contractorDriller(ctx.seed, id) };
     r.contractors.push(rig);
     (commercialOf(st).books ??= {})[rig.id] = newBooks();
     tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(rig.name)}'s rig has come in by rail to Beaumont, for hire.` });
@@ -1426,6 +1618,14 @@ function rushDone(ctx: Ctx, id: string): void {
   if (rig) {
     rig.wellId = null;
     settle(ctx, w, rig, out.depthFt, out.lost ?? false);
+    // Step 4: what Beaumont saw its driller do (the outcome only: other operators' holes are not followed foot by foot),
+    // and the contractor's own note of the hole (it drilled it; it knows how it ended, the day the county does).
+    const man = drillerOfContractor(ctx.seed, rig);
+    const rec = ((st.rush.drillerRecords ??= {})[man.id] ??= emptyRecord());
+    rec.wells++;
+    if (out.result === "oil") rec.oil++;
+    else if (out.result === "dry") rec.dry++;
+    ((commercialOf(st).notes ??= {})[rig.id] ??= []).push({ holder: rig.id, capacity: "contractor", for: w.operator, evidence: { kind: "outcome", wellId: w.id, result: out.result, depthFt: out.depthFt, t: ctx.now } });
   }
   // The depth is the top of the pay, rounded to the foot: the well is opened a little into it, so
   // the tap finds the trap the well found rather than the rock just above it (M10 Stage 2: before,
@@ -1580,14 +1780,19 @@ export const rig: System<Json> = {
       const st = S(ctx);
       const w = st.well;
       if (!w || w.status === "gusher" || w.status === "dry") return;
-      // The money is gone when today's rig time can no longer be paid.
-      const perTick = dayRateCents(st.crew) / 288;
-      if (cashCents(st.ledger) - accruedCents(st) - perTick < 0) {
-        flushRigTime(ctx, ctx.now);
-        finish(ctx, w, "dry", `The money is gone. The ${w.name} is abandoned at ${Math.round(w.depthFt)} ft.`);
-        return;
+      if (w.hired) {
+        // Step 4: a hired rig's time is paid from the deposit, not the company's day rate; the deposit ends the hole.
+        if (contractRunOut(ctx, w)) return;
+      } else {
+        // The money is gone when today's rig time can no longer be paid.
+        const perTick = dayRateCents(st.crew) / 288;
+        if (cashCents(st.ledger) - accruedCents(st) - perTick < 0) {
+          flushRigTime(ctx, ctx.now);
+          finish(ctx, w, "dry", `The money is gone. The ${w.name} is abandoned at ${Math.round(w.depthFt)} ft.`);
+          return;
+        }
+        st.accrued.ticks++;
       }
-      st.accrued.ticks++;
       const before = w.depthFt;
       if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy) doAgreed(ctx, w); }
       else if (!w.busy && w.status === "drilling") (w.drive ? driveTick : drill)(ctx, w);
@@ -1773,20 +1978,24 @@ export const rig: System<Json> = {
     },
     "rig.feed"(ctx, c: Command) {
       const w = well(ctx);
+      noHands(w);
       w.feeding = (c.payload as { on?: unknown })?.on === true && w.status === "drilling" && !w.busy && !w.auto;
     },
     "rig.auto"(ctx, c: Command) {
       const w = well(ctx);
+      noHands(w);
       w.auto = (c.payload as { on?: unknown })?.on === true;
       w.feeding = false;
     },
     "rig.bail"(ctx) {
       const w = well(ctx);
+      noHands(w);
       if (w.busy || w.status !== "drilling" || w.drive) throw new CommandRejected("Not now.");
       startOp(ctx, w, "bail");
     },
     "rig.dress"(ctx) {
       const w = well(ctx);
+      noHands(w);
       if (w.busy || w.status !== "drilling" || w.drive) throw new CommandRejected("Not now.");
       startOp(ctx, w, "dress");
     },
@@ -1877,11 +2086,58 @@ export const rig: System<Json> = {
       notice(ctx, `The crew is pulling the casing from the ${w.name}: ${days} day${days > 1 ? "s" : ""}.`);
     },
     "rig.fish"(ctx) {
-      fishNow(ctx, well(ctx));
+      const w = well(ctx);
+      if (byFoot(w)) throw new CommandRejected(`Drilled by the foot, fishing is ${drillerOf(ctx, w).name}'s call and the contractor's cost.`);
+      fishNow(ctx, w);
     },
     "rig.abandon"(ctx) {
       const w = well(ctx);
+      if (byFoot(w) && (w.status === "stuck" || w.collapse)) throw new CommandRejected(`Drilled by the foot, whether the stuck hole is lost is ${drillerOf(ctx, w).name}'s call.`);
       finish(ctx, w, "dry", `The ${w.name} is plugged and abandoned at ${Math.round(w.depthFt)} ft.`);
+    },
+    /** Step 4: hire an idle contractor's rig for a well here, setting the hole's money aside as a deposit. */
+    "hire.engage"(ctx, c: Command) {
+      const st = S(ctx);
+      const p = c.payload as { x?: unknown; y?: unknown; contractorId?: unknown; depositCents?: unknown };
+      const survey = hireSite(ctx, p);
+      const deposit = depositOf(p);
+      const rig = (st.rush.contractors ?? []).find((k) => k.id === p.contractorId);
+      if (!rig || rig.left) throw new CommandRejected("That contractor's rig is not in the county.");
+      if (rig.wellId !== null) throw new CommandRejected(`${cap1(rig.name)}'s rig is at work. Wait for a rig instead, in your turn.`);
+      if (available(st) < dollarsToCents(COSTS.rigUp) + deposit) throw new CommandRejected(`A derrick ($${COSTS.rigUp}) and the deposit ($${Math.ceil(deposit / 100)}) come to more than the company has.`);
+      engageHired(ctx, rig, survey.id, p.x as number, p.y as number, deposit);
+    },
+    /** Step 4: take a place in the queue for the next rig free (no priority over other operators). */
+    "hire.wait"(ctx, c: Command) {
+      const st = S(ctx);
+      const p = c.payload as { x?: unknown; y?: unknown; depositCents?: unknown };
+      const survey = hireSite(ctx, p);
+      const deposit = depositOf(p);
+      const r = st.rush;
+      if ((r.waiting ?? []).some((v) => v.company)) throw new CommandRejected("The company is already waiting for a rig.");
+      if (available(st) < dollarsToCents(COSTS.rigUp) + deposit) throw new CommandRejected(`A derrick ($${COSTS.rigUp}) and the deposit ($${Math.ceil(deposit / 100)}) come to more than the company has.`);
+      if (idleRig(r.contractors ?? [])) throw new CommandRejected("A rig stands idle: hire it.");
+      (r.waiting ??= []).push({ id: `vt-${r.next++}`, operator: "the company", surveyId: survey.id, x: p.x as number, y: p.y as number, since: ctx.now, company: { depositCents: deposit } });
+      notice(ctx, `The company is waiting for a rig for the ${survey.name} survey: ${r.waiting.length === 1 ? "first in line" : `${r.waiting.length - 1} ahead of it`}.`);
+    },
+    "hire.cancel"(ctx) {
+      const r = S(ctx).rush;
+      const before = r.waiting?.length ?? 0;
+      r.waiting = (r.waiting ?? []).filter((v) => !v.company);
+      if (r.waiting.length === before) throw new CommandRejected("The company is not waiting for a rig.");
+      notice(ctx, "The company has given up its place in the line for a rig.");
+    },
+    /** Step 4: set more money aside, so the hired rig can go deeper (by the foot) or on longer (by the day). */
+    "hire.extend"(ctx, c: Command) {
+      const st = S(ctx);
+      const w = well(ctx);
+      if (!w.hired) throw new CommandRejected("The company's own rig is on this well.");
+      const cents = depositOf(c.payload as { depositCents?: unknown }, 1);
+      if (available(st) < cents) throw new CommandRejected(`The company has $${Math.floor(available(st) / 100)}.`);
+      post(st.ledger, ctx.now, "drilling", `More set aside with ${hiredBy(st, w)?.name ?? "the contractor"} for the ${w.name}`, [{ account: "deposit", cents }, { account: "cash", cents: -cents }], { wellId: w.id, surveyId: w.surveyId });
+      w.hired.depositCents += cents;
+      Object.assign(w.hired, depositLimits(w.hired.depositCents, w.hired.form), { warned: false });
+      notice(ctx, w.hired.form === "footage" ? `The ${w.name} may now go to ${w.hired.limitFt} ft by the foot.` : `The ${w.name} may now run ${w.hired.limitDays} days by the day.`);
     },
   }),
 };

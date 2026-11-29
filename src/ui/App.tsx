@@ -7,7 +7,7 @@ import { CampaignOver, FirstOil } from "./Outcome";
 import { AdviceSheet, CrewSheet } from "./Crew";
 import { CampaignMenu } from "./CampaignMenu";
 import { FieldNotes } from "./FieldNotes";
-import { MapFigure, type Tool } from "./MapFigure";
+import { MapFigure, type HirePlan, type Tool } from "./MapFigure";
 import { RigView } from "./RigView";
 import { SectionFigure } from "./SectionFigure";
 import { nextStep } from "./advice";
@@ -110,13 +110,16 @@ export function App({ runtime }: { runtime: GameRuntime }) {
   const openBooks = useCallback(() => setBooksOpen(true), []);
   const [selection, setSelection] = useState<Selection>(null);
   const onSelect = useCallback((s: Selection) => setSelection(s), []);
-  const [tool, setTool] = useState<Tool>("select");
+  const [tool, setToolState] = useState<Tool>("select");
+  const [hirePlan, setHirePlan] = useState<HirePlan>(null);
+  // Any other tool, or the stake made, ends a plan to hire.
+  const setTool = useCallback((t: Tool) => { setToolState(t); if (t !== "stake") setHirePlan(null); }, []);
   const [rigOpen, setRigOpen] = useState(false);
   const openRig = useCallback(() => setRigOpen(true), []);
   // Leaving the rig never leaves it standing: whoever was on the line, the driller takes over.
   const closeRig = useCallback(() => {
     const w = runtime.snapshot().ops.well;
-    if (w && (w.status === "drilling" || w.status === "rigging") && !w.auto) {
+    if (w && !w.hired && (w.status === "drilling" || w.status === "rigging") && !w.auto) {
       if (!runtime.command("rig.auto", { on: true })) runtime.notify(`The driller has the tools while you are away. Rig time runs at $${rate(runtime.snapshot().ops.dayRate)} a day.`);
     }
     setRigOpen(false);
@@ -161,8 +164,9 @@ export function App({ runtime }: { runtime: GameRuntime }) {
     : snap.ops.outcome.endedAt !== null ? null
     : { text: `Next: ${firstSentence(nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" }))}`, action: { label: "More ↓", onClick: toNotes } };
   // Staking is done on the map: bring it back into view if the notes had been scrolled to.
-  const stake = useCallback(() => {
-    setTool("stake");
+  const stake = useCallback((plan: HirePlan = null) => {
+    setToolState("stake");
+    setHirePlan(plan);
     const map = document.querySelector(".fig-map");
     if (map && map.getBoundingClientRect().top < 0) map.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
@@ -177,12 +181,12 @@ export function App({ runtime }: { runtime: GameRuntime }) {
       </header>
 
       <div class="figs">
-        <MapFigure runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} tool={tool} setTool={setTool} onOpenRig={openRig} cue={cue} />
+        <MapFigure runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} tool={tool} setTool={setTool} onOpenRig={openRig} hirePlan={hirePlan} cue={cue} />
         <SectionFigure runtime={runtime} snap={snap} line={line} />
       </div>
 
       <aside class="notes" aria-label="Field notes">
-        <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={stake} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} />
+        <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={() => stake()} onHire={stake} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} />
       </aside>
 
       <footer class="clock" ref={clockRef}>

@@ -8,6 +8,7 @@
  */
 import { BORROW_STEP_CENTS, USED_RIG_PRICE } from "./bank";
 import { CAP_COST } from "./production";
+import { MIN_DEPOSIT_CENTS } from "../commercial/contracts";
 
 /** A month's contract drilling for another operator, with the company's own rig. */
 export const CONTRACT_DAYS = 30;
@@ -27,7 +28,11 @@ export type RecoveryPath =
   | { kind: "leaseAndDrill"; surveyId: string; leaseCents: number; borrowCents: number }
   | { kind: "contract"; borrowCents: number }
   | { kind: "buyRig"; borrowCents: number }
-  | { kind: "pull"; wellId: string; costCents: number; valueCents: number; borrowCents: number };
+  | { kind: "pull"; wellId: string; costCents: number; valueCents: number; borrowCents: number }
+  /** Step 4: the company has its place in line for a contractor's rig. */
+  | { kind: "awaitingRig" }
+  /** Step 4: hire a contractor's rig (one has come to the county) for a well on land held, or leased first. */
+  | { kind: "hire"; surveyId: string; leaseCents: number; borrowCents: number };
 
 /** The company's position, in cents. Everything here is the company's own, public information. */
 export interface Position {
@@ -46,6 +51,10 @@ export interface Position {
   cheapestLease: (() => { surveyId: string; cents: number } | null) | null;
   derrickCents: number;
   dayCents: number;
+  /** Step 4: a drilling contractor has come to the county (so a rig can be hired, or waited for). */
+  contractorsInCounty?: boolean;
+  /** Step 4: the company is waiting in line for a rig. */
+  waitingForRig?: boolean;
   /** Casing that could be pulled from the dead hole, as far as the company can judge it. */
   pull: { wellId: string; costCents: number; valueCents: number } | null;
 }
@@ -98,6 +107,22 @@ export function recoveryPaths(p: Position): RecoveryPath[] {
     const after = p.cashCents + b - USED_RIG_PRICE * 100;
     const roomAfter = p.creditRoomWithRigCents - b;
     if (b >= 0 && after + roomAfter >= CONTRACT_WAGES * 100) out.push({ kind: "buyRig", borrowCents: b });
+  }
+  // Step 4: a contractor's rig, when one has come to the county (never before a strike: none has).
+  if (p.waitingForRig) out.push({ kind: "awaitingRig" });
+  else if (p.contractorsInCounty && !p.wellActive) {
+    const need = p.derrickCents + MIN_DEPOSIT_CENTS;
+    const held = p.heldLeases[0];
+    if (held !== undefined) {
+      const b = canHave(need);
+      if (b >= 0) out.push({ kind: "hire", surveyId: held, leaseCents: 0, borrowCents: b });
+    } else {
+      const lease = p.cheapestLease?.();
+      if (lease) {
+        const b = canHave(need + lease.cents);
+        if (b >= 0) out.push({ kind: "hire", surveyId: lease.surveyId, leaseCents: lease.cents, borrowCents: b });
+      }
+    }
   }
   return out;
 }

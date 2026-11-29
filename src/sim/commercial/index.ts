@@ -33,7 +33,16 @@ export interface PrivateNote {
   capacity: Capacity;
   /** Whose hole it was. */
   for: string;
-  evidence: AccountEvidence | SampleEvidence;
+  evidence: AccountEvidence | SampleEvidence | HoleOutcome;
+}
+
+/** What a contractor's crew knows of another operator's hole it drilled: how it ended, and how deep (step 4). */
+export interface HoleOutcome {
+  kind: "outcome";
+  wellId: string;
+  result: "oil" | "gas" | "dry";
+  depthFt: number;
+  t: number;
 }
 
 /** A contractor's own books (step 3): private. What Beaumont sees of it is its rig, at work or idle, here or gone. */
@@ -49,6 +58,12 @@ export interface ContractorBooks {
   unpaidCents: number;
   /** What its finished holes cleared, all told (paid less their drilling): its own measure of a job's worth. */
   marginCents: number;
+  /**
+   * Step 4: feet made and days drilling (rigging up aside) on the holes it worked foot by foot (the
+   * company's): its own measure of how fast hole is made, which it reckons by once it has any.
+   */
+  fullFeet?: number;
+  fullDrillDays?: number;
 }
 
 /** The terms of a rival well's drilling and the venture's money behind it (step 3): private to the two parties. */
@@ -70,5 +85,6 @@ export interface CommercialState {
   /** Step 3: each contractor's books, by contractor id. */
   books?: Record<string, ContractorBooks>;
   /** Step 3: the contract on each rival well being drilled, by well id. */
-  contracts?: Record<string, RigContract>;
+  contracts?: Record<string, RigContract>;  /** Step 4: each contractor's private notes of the holes it drilled, by contractor id. */
+  notes?: Record<string, PrivateNote[]>;
 }

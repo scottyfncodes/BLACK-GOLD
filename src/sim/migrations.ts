@@ -7,7 +7,7 @@ import { insertScheduled, type WorldState } from "./core/engine";
 import { MINUTES_PER_DAY } from "./core/time";
 import { emptyLedger, post, recompute, dollarsToCents, type Ledger } from "./company/ledger";
 import { emptyOutcome } from "./operations";
-import { emptyCrew } from "./company/crew";
+import { contractorDriller, emptyCrew } from "./company/crew";
 import { emptyLeaseBook, ROYALTY, termEnd, type LeaseBook } from "./company/leases";
 import { emptyProductionBook } from "./company/production";
 import { newHaulState, OLD_TERMS } from "./company/haul";
@@ -318,7 +318,19 @@ export function v12ToV13(input: Record<string, unknown>): Record<string, unknown
   return world;
 }
 
-export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11, 11: v11ToV12, 12: v12ToV13 };
+/**
+ * v13 → v14: the company may hire drilling (contract-market step 4). Each contractor in the county
+ * is given its driller (his ability a pure function of the seed and his id, as any driller's: nothing
+ * hidden is stored). Every well of the company's so far was drilled on its own rig: nothing else changes.
+ */
+export function v13ToV14(input: Record<string, unknown>): Record<string, unknown> {
+  const world = structuredClone(input) as unknown as WorldState & Record<string, unknown>;
+  const ops = world.systems.operations as { rush?: { contractors?: { id: string; driller?: unknown }[] } } | undefined;
+  for (const c of ops?.rush?.contractors ?? []) c.driller ??= contractorDriller(world.seed, c.id);
+  return world;
+}
+
+export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11, 11: v11ToV12, 12: v12ToV13, 13: v13ToV14 };
 
 /** Invariants a loaded world must hold beyond its shape. Returns a reason, or null. */
 export function worldProblem(world: WorldState): string | null {

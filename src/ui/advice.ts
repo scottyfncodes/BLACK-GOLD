@@ -13,6 +13,7 @@ export interface AdviceInput {
   surveyName: (id: string) => string;
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const usd = (cents: number) => "$" + Math.ceil(cents / 100).toLocaleString("en-US");
 const borrowing = (cents: number) => (cents > 0 ? `, borrowing ${usd(cents)} from the bank (the books)` : "");
 
@@ -21,10 +22,21 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   const w = ops.well;
   const find = <K extends RecoveryPath["kind"]>(kind: K) => paths.find((p): p is Extract<RecoveryPath, { kind: K }> => p.kind === kind);
 
-  if (ops.crew.pending && w?.id === ops.crew.pending.wellId) return `${ops.crew.driller.name} has a recommendation waiting at the rig.`;
+  // Step 4: a contractor's rig on the company's hole: its driller, its terms.
+  const hired = w?.hired ? ops.rush.contractors?.find((c) => c.id === w.hired!.contractor) : undefined;
+  const man = hired?.driller ?? ops.crew.driller;
+  if (ops.crew.pending && w?.id === ops.crew.pending.wellId) return `${man.name} has a recommendation waiting at the rig.`;
+  if (w?.hired && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck")) {
+    const who = hired?.name ?? "The contractor";
+    const terms = w.hired.form === "footage" ? `by the foot, to ${(w.hired.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, for ${w.hired.limitDays} days`;
+    if (w.status === "rigging") return `${cap(who)}'s derrick is going up. ${man.name} will make hole ${terms}.`;
+    if (w.status === "stuck") return w.hired.form === "footage" ? `The tools are stuck. ${man.name} decides whether to fish or give the hole up: by the foot, that is the contractor's loss, not the company's.` : `The tools are stuck, by the day: every day fishing is the company's. Go to the rig.`;
+    return `${man.name} is making hole with ${who}'s rig, ${terms}. Go to the rig to set pipe, set more money aside, or stop.`;
+  }
   if (w && w.status === "rigging") return w.auto ? "The derrick is going up. The driller will start making hole when it is." : "The derrick is going up. Let the driller take over, or go to the rig and drill by hand.";
   if (w && w.status === "stuck") return "The tools are stuck. Go to the rig: fish for them, or abandon the hole.";
   if (w && w.status === "drilling") return w.auto ? `The driller is making hole. Each day costs $${ops.dayRate % 1 ? ops.dayRate.toFixed(2) : ops.dayRate}; watch the money.` : "Go to the rig and make hole, or let the driller work.";
+  if (find("awaitingRig")) return "The company is in line for a contractor's rig. Ventures ahead of it are hired first; it costs nothing to wait.";
   const contracted = find("contracted");
   if (contracted) return `The rig is out on contract until ${formatDate(contracted.until)}. The operator pays $${CONTRACT_PAY} when it comes back.`;
 
@@ -48,6 +60,8 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   if (drill) return `${lead}Choose a better spot on the ${surveyName(drill.surveyId)} lease and drill again${borrowing(drill.borrowCents)}.`;
   if (lease) return `${lead}Lease better ground (from ${usd(lease.leaseCents)}) and drill again${borrowing(lease.borrowCents)}.`;
   if (contract) return `${lead}There is not enough money for another well. Take a contract with the rig (the books): $${CONTRACT_WAGES} for the crew now, $${CONTRACT_PAY} in ${CONTRACT_DAYS} days${contract.borrowCents ? `, borrowing ${usd(contract.borrowCents)} for the wages` : ""}.`;
+  const hire = find("hire");
+  if (hire && !contract && !rig) return `${lead}${hire.leaseCents ? `Lease ground (from ${usd(hire.leaseCents)}) and hire` : `Hire`} a contractor's rig for the ${surveyName(hire.surveyId)} survey (its field notes)${borrowing(hire.borrowCents)}.`;
   if (rig) return `${lead}Buy a used rig ($${USED_RIG_PRICE}) in the books to work again${borrowing(rig.borrowCents)}.`;
   return `${lead}Wait for the month's end.`;
 }

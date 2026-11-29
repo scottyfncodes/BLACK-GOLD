@@ -29,11 +29,11 @@ const field = (w: WorldState) => (w.systems.operations as unknown as { field: Fi
 const shown = (w: WorldState) => JSON.stringify({ ops: operationsOf(w), knowledge: knowledgeOf(w) });
 
 /** What the view may hold. A new key is a deliberate decision, made here. */
-const VIEW_KEYS = ["cash", "debt", "ledger", "leases", "production", "bank", "contract", "outcome", "crew", "tools", "dayRate", "oilPriceCents", "well", "past", "rush", "haul"];
-const RUSH_KEYS = ["wells", "leases", "operators", "monthOthersBbl", "lastMonthOthersBbl", "next", "contractors", "waiting"];
+const VIEW_KEYS = ["cash", "debt", "ledger", "leases", "production", "bank", "contract", "outcome", "crew", "tools", "dayRate", "oilPriceCents", "well", "past", "rush", "haul", "hire"];
+const RUSH_KEYS = ["wells", "leases", "operators", "monthOthersBbl", "lastMonthOthersBbl", "next", "contractors", "waiting", "drillerRecords"];
 const RIVAL_WELL_KEYS = ["id", "name", "operator", "surveyId", "x", "y", "spudAt", "knownAt", "status", "depthFt"];
 /** Step 2: a contractor shows which well its rig is on, never when that hole will end. */
-const CONTRACTOR_KEYS = ["id", "name", "arrivedAt", "wellId"];
+const CONTRACTOR_KEYS = ["id", "name", "arrivedAt", "wellId", "driller"];
 const WAITING_KEYS = ["id", "operator", "surveyId", "x", "y", "since"];
 
 describe("I4: the view holds public facts only", () => {
@@ -41,14 +41,15 @@ describe("I4: the view holds public facts only", () => {
     const { w } = drillingWorld();
     const v = operationsOf(w);
     expect(Object.keys(v).sort()).toEqual([...VIEW_KEYS].sort());
-    expect(Object.keys(v.rush).sort()).toEqual([...RUSH_KEYS].sort());
+    // drillerRecords appears once a contractor's driller has a record (step 4).
+    expect(Object.keys(v.rush).filter((k) => k !== "drillerRecords").sort()).toEqual(RUSH_KEYS.filter((k) => k !== "drillerRecords").sort());
     for (const r of v.rush.wells) expect(Object.keys(r).sort(), r.id).toEqual([...RIVAL_WELL_KEYS].sort());
     expect(v.rush.contractors?.length).toBeGreaterThan(0);
     // `left` is present only once a contractor has shipped its rig out (step 3).
     for (const c of v.rush.contractors ?? []) expect(Object.keys(c).filter((k) => k !== "left").sort(), c.id).toEqual([...CONTRACTOR_KEYS].sort());
     for (const q of v.rush.waiting ?? []) expect(Object.keys(q).sort(), q.id).toEqual([...WAITING_KEYS].sort());
     // A contractor's plan to send a rig is its own until the rig comes in; its books and contracts are its own (step 3).
-    for (const k of ["rigsEnRoute", "earnedCents", "unpaidCents", "marginCents", "lostByFoot", "\"contracts\"", "\"books\""]) expect(JSON.stringify(v), k).not.toContain(k);
+    for (const k of ["rigsEnRoute", "earnedCents", "unpaidCents", "marginCents", "lostByFoot", "fullDrillDays", "\"contracts\"", "\"books\"", "\"holder\""]) expect(JSON.stringify(v), k).not.toContain(k);
   });
 
   it("a rival well still drilling shows no finishing time and no depth", () => {
