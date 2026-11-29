@@ -114,8 +114,14 @@ describe("the Rush", () => {
     expect(drilling.depthFt).toBeNull();
     expect(operationsOf(w) as unknown as Record<string, unknown>).not.toHaveProperty("field");
     expect(knowledgeOf(w).evidence.some((e) => e.kind === "news" && e.wellId === drilling.id && e.event !== "spud")).toBe(false);
-    gameEngine.advance(w, drilling.doneAt + 1);
-    expect(operationsOf(w).rush.wells.find((x) => x.id === drilling.id)!.status).not.toBe("drilling");
+    // Nor when it will finish: that follows from the depth it will end at (schema 11).
+    expect(drilling.knownAt).toBeNull();
+    expect(drilling as unknown as Record<string, unknown>).not.toHaveProperty("doneAt");
+    const due = w.queue.find((e) => e.type === "rush.done" && (e.payload as { id: string }).id === drilling.id)!.at;
+    gameEngine.advance(w, due + 1);
+    const done = operationsOf(w).rush.wells.find((x) => x.id === drilling.id)!;
+    expect(done.status).not.toBe("drilling");
+    expect(done.knownAt).toBe(due);
   });
 
   it("a finished rival well's driller can be asked: his log is hearsay, in the company's records", () => {

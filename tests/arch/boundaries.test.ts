@@ -45,6 +45,22 @@ describe("architecture boundaries", () => {
     }
   });
 
+  it("seals private commercial knowledge from everything the player is shown, and from the company's readings", async () => {
+    for (const path of ["src/ui/Notes.tsx", "src/render/plate/map.ts", "src/app/runtime.ts", "src/main.tsx", "src/content/economy1890.ts"]) {
+      const errors = await lintAs(path, `import type { PrivateNote } from "../sim/commercial";\nexport type X = PrivateNote;\n`);
+      expect(errors.join("\n"), path).toMatch(/private commercial knowledge/);
+    }
+    for (const path of ["src/sim/knowledge/rises.ts", "src/sim/knowledge/reading.ts", "src/sim/knowledge/beds.ts"]) {
+      const errors = await lintAs(path, `import type { PrivateNote } from "../commercial";\nexport type X = PrivateNote;\n`);
+      expect(errors.join("\n"), path).toMatch(/private commercial knowledge/);
+    }
+  });
+
+  it("lets counterparties decide on their own private knowledge, but never on truth", async () => {
+    expect(await lintAs("src/sim/rush/decide.ts", `import type { PrivateNote } from "../commercial";\nexport type X = PrivateNote;\n`)).toEqual([]);
+    expect((await lintAs("src/sim/commercial/index.ts", `import { x } from "../hidden/rivals";\nexport const y = x;\n`)).join("\n")).toMatch(/no truth and nothing hidden/);
+  });
+
   it("lets UI read the subsurface through knowledge", async () => {
     expect(await lintAs("src/ui/Prospect.tsx", `import { evidence } from "../sim/knowledge";\nexport const x = evidence;\n`)).toEqual([]);
   });

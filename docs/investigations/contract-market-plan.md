@@ -1,8 +1,7 @@
 # The contract market: architecture and proposed implementation sequence
 
-> **Status: PROPOSED, for review.**
-> - Nothing here is implemented. No gameplay has changed.
-> - Every gameplay system, parameter, geology version and golden hash stays frozen until a step is approved.
+> **Status: sequence approved (§7); step 1 approved for implementation. Every later step needs its own review.**
+> - Every other gameplay system, parameter, geology version and golden hash stays frozen until its step is approved.
 > - **Decisions this builds on:** `contract-market.md` §10 and `ORIGINS.md` §7.
 > - **The frozen first-hour baseline:** `tools/analysis/baselines/README.md`.
 
@@ -47,14 +46,12 @@ The market adds a class that the simulation does not have today.
   - The client is owed the log of its own hole.
   - The hole's result becomes public news when it is finished, exactly as today [CODE: `tellNews`, `systems/rig.ts:1249`].
   - Confidentiality agreements and their enforcement are deferred (decision 2).
-- **[OPEN] Fidelity gap, flagged for decision:**
-  - NPC contractors who drill the *player's* hole would, under equal constraints, also learn from it.
-  - In the minimum market they do not: rival site choice reads public news only [CODE: `rush/decide.ts`].
-  - The player can then act on observations and NPCs cannot. That is unequal fidelity *and* unequal information.
-  - **Options:**
-    - accept it, as permitted by the fidelity guardrail;
-    - give NPC contractors a private note that biases their next clients' sites;
-    - delay the player's own use of what it observes.
+- **NPC contractors' notes (decided, §7.3):**
+  - NPC contractors keep private notes of what they observed on every well they drill, *including the player's*.
+  - Those notes may inform their later commercial and exploration decisions.
+  - Access to information is symmetric; reasoning fidelity need not be.
+  - **Reuse:** the notes reuse the observational evidence architecture: the same observed fields the engine produces for any rig crew, held as private commercial knowledge of that contractor.
+  - **The seal:** never a sealed outcome, and nothing beyond what that crew could observe.
 
 ---
 
@@ -102,6 +99,13 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - The M10 closeout outputs (`M10-PLAN.md` §8f) and the M10b validation (§8d) are the frozen baselines for the field and the Rush.
 
 ### Step 1: boundary hygiene (no change in behaviour)
+> **Implemented** (PR after #28). Changes:
+> - `doneAt` was replaced by `knownAt` (null while drilling); schema 11, migration `v10ToV11`.
+> - `sim/commercial` was added with its lint seals.
+> - I3 and I4 tests were added; DESIGN.md §3.1 was updated.
+> - The field golden was re-pinned by strip-probe (byte-identical after mapping).
+> - The ten-year golden is unchanged.
+> - The m7 first-hour baseline and the M10 closeout study were re-run; their results are in the PR.
 - **What:**
   - Remove `doneAt` from public `RushState`. The completion time stays in the hidden pending record and the scheduled event.
   - Introduce the private-state store and its lint seal (`sim/market` private: allowed in sim systems, forbidden to UI, render, app and knowledge).
@@ -140,48 +144,54 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - **Historical needs:** Gulf Coast contract terms (casing, payment schedule, lost-hole liability). Where these are unknown, the documented Pennsylvania practice is used, marked *estimated* or *calibrated*.
 - **Dependencies:** step 2.
 
-### Step 4: the company sells drilling, and the lifeline is retired
+### Step 4: the company hires drilling (was step 5; moved ahead by decision §7.4)
+- **What:**
+  - Any company may hire an NPC contractor's rig for its own well.
+  - The operator decides; the contract allocates who pays (`contract-market.md` §4).
+  - A company may then exist without a rig of its own. That is how a wildcatter's business identity becomes possible, through economic decisions and not a class.
+- **[CODE] Operator/driller separation:**
+  - The engine takes the active hole's driller from the *company* crew everywhere (`systems/rig.ts:197`, `286`, `543`, `564`, `801`: `st.crew.driller`), although `Well.driller` already records an id.
+  - The driller must be resolved from the rig drilling the well.
+  - Ability is already a pure function of seed and id (`hidden/drillers.ts:29`), so a contractor's man needs no new hidden state.
+- **Observations:**
+  - The hired crew's contractor keeps private notes of the company's hole (§1.2).
+  - The company keeps its own account, with `capacity: "operator"`.
+- **Acceptance:**
+  - I1 to I8 hold.
+  - Counsel and standing orders behave for a hired driller (whose temperament advises whom?) [OPEN].
+  - The bankruptcy paths for a company without a rig are complete (I7).
+  - The fixed contract lifeline is **retained** (§7.2).
+- **Dependencies:** steps 1–3.
+
+### Step 5: the company sells drilling (lifeline retained)
 - **What:**
   - When a venture needs a rig and the company's rig is idle, its offer reaches the company (I5).
   - The company's rig drills the client's hole with the full engine (player fidelity). Costs are re-posted by well per the terms. Payment comes from the venture's capital, and may default.
   - Observations are recorded with `capacity: "contractor"` (§1.2).
-  - The fixed `company.contract` (30 days, $400, offered only when broke [CODE: `recovery.ts:13-60`]) is **retired**, and `recoveryPaths` lists real offers (I7).
-- **The consequence that matters most [CODE + baseline]:**
-  - Today, 60% of disciplined and 87% of informed companies take the fixed contract work in their first three years (`M10-PLAN.md` §6.5), so the lifeline carries much of the control case's solvency.
-  - Before any strike there are no ventures, so retiring the lifeline *alone* removes recovery in the pre-strike first hour, and solvency falls.
-  - That is the honest consequence of "opportunities from world conditions, not distress". It is measured, not hidden, and not rebalanced.
-- **[OPEN] Decision before this step:** retire the lifeline only together with a pre-strike source of demand (step 4b), or accept the fall and measure it.
+  - **The fixed `company.contract` is retained alongside real offers** (decision §7.2). It is retired only in step 6, if that step's conditions are met.
 - **Acceptance:**
   - I1, I5 and I7 hold.
   - **F1 and F2** are measured: contracting-only and Driller-path distributions must include losses.
   - The `firstHour` change against the frozen baseline is reported in full.
   - e2e and PLAYCRAFT run on the player-facing flow.
-- **Dependencies:** step 3. The ownership mechanic is *not* needed (decision 3).
+- **Dependencies:** step 4. The ownership mechanic is *not* needed (decision 3).
 
-### Step 4b (optional, by decision): demand before a strike
-- **What:** two candidate sources, each finite and local, with neither responding to the player:
-  - rare ventures forming on public surface evidence (the printed hills), as Gladys City did in 1892–93;
-  - and/or water-well demand.
+### Step 6: historically grounded demand before a strike, and conditional retirement of the fixed contract work
+- **What:** period-appropriate drilling demand that exists before any strike, each source finite, local and evidenced, and none responding to the player's finances:
+  - speculative ventures formed on surface indications, as Gladys City did in 1892–93;
+  - water wells: towns, railroads, ranches and irrigation;
+  - other legitimate drilling demand of the period, such as salt or sulphur prospecting, if the evidence supports it.
+- **The condition (decision §7.2):** the fixed contract work is retired only once this demand is implemented and functional. If the historical evidence is insufficient, the lifeline stays, temporarily and documented as such.
+- **Not allowed:** demand manufactured around player finances, or demand tuned to restore baseline solvency rates.
 - **Historical needs (these do affect implementation):**
-  - how many ventures formed in Jefferson County and the surrounding counties, 1885–1900;
-  - water-well demand around Beaumont.
-  - If the evidence stays thin, this step stays unbuilt rather than invented. The 1890 scenario then has almost no contract work before a strike, and that is documented as a property of the scenario.
-- **Dependencies:** step 3.
-
-### Step 5: the company hires drilling
-- **What:**
-  - Any company may hire an NPC contractor's rig for its own well.
-  - The operator decides; the contract allocates who pays (`contract-market.md` §4).
-  - A company may then exist without a rig of its own, which the Wildcatter origin needs.
-- **[CODE] Refactor this requires:**
-  - The engine takes the active hole's driller from the *company* crew everywhere (`systems/rig.ts:197`, `286`, `543`, `564`, `801`: `st.crew.driller`), although `Well.driller` already records an id.
-  - The driller must be resolved from the rig drilling the well.
-  - Ability is already a pure function of seed and id (`hidden/drillers.ts:29`), so a contractor's man needs no new hidden state.
+  - ventures formed in Jefferson County and the surrounding counties, 1885–1900;
+  - water-well demand around Beaumont;
+  - other drilling demand of the period.
 - **Acceptance:**
-  - I1 to I7 hold.
-  - Counsel and standing orders behave for a hired driller (whose temperament advises whom?) [OPEN].
-  - The bankruptcy paths for a company without a rig are complete (I7).
-- **Dependencies:** steps 3 and 1. Independent of step 4.
+  - I5 holds.
+  - The change against the frozen baseline is reported in full and not tuned.
+  - F1 and F2 hold.
+- **Dependencies:** steps 3 and 5.
 
 ### After the sequence (not proposed here)
 - **Origins as starting states** (Wildcatter: no rig; Syndicate: capital calls) await approval of Origins.
@@ -198,8 +208,9 @@ Each step is paired against the frozen baseline on the same worlds. Results are 
 | 1 | m7 `firstHour`, m10a/m10b, closeout | Identical | Any difference |
 | 2 | m7 (pre-strike), m8 Rush, m10b lines | Pre-strike identical. Rush timing changes | Rush or lines vanish (F3) |
 | 3 | m8, m10b, a new contractor study | Contractors' outcomes include losses | No losing contractor |
-| 4 | m7 `firstHour`, a new Driller-path study, PLAYCRAFT | Recovery changes; reported | F1, F2 |
-| 5 | A hired-rig study, PLAYCRAFT, e2e | A rigless company can operate | Unloseable or stranded states |
+| 4 | A hired-rig study, PLAYCRAFT, e2e | A rigless company can operate; the first hour is otherwise unchanged (the lifeline is retained) | Unloseable or stranded states |
+| 5 | m7 `firstHour`, a new Driller-path study, PLAYCRAFT | Real offers appear after strikes; reported | F1, F2 |
+| 6 | m7 `firstHour`, the Driller-path study, PLAYCRAFT | Pre-strike demand; the lifeline is retired only if functional; reported, not tuned | F1, F2; demand tied to player finances |
 
 **The first-hour comparison between the Driller and the Wildcatter** waits for Origins to be approved. Its method is fixed in `contract-market.md` §8.
 
@@ -210,16 +221,39 @@ Each step is paired against the frozen baseline on the same worlds. Results are 
 |---|---|---|
 | Rig mobility: rail, cost, time; contractors in the county | Step 2 | Not found. Estimated if needed |
 | Gulf Coast contract terms (casing, payment, lost hole, cancellation) | Steps 3–5 | Not found. Pennsylvania practice documented (footage rates VERIFIED; the 1888 scale VERIFIED) |
-| Ventures formed before any strike, 1885–1900 | Step 4b | One documented (Gladys City, 1892–93) |
-| Water-well demand around Beaumont | Step 4b | Not found |
+| Ventures formed before any strike, 1885–1900 | Step 6 | One documented (Gladys City, 1892–93) |
+| Water-well demand around Beaumont | Step 6 | Not found |
+| Other drilling demand of the period (salt, sulphur, gas) | Step 6 | Not researched |
 | Confidentiality of logs and contractors' use of them | Deferred (decision 2) | Not found |
 
 Unresolved history is marked *estimated* or *calibrated* in `economy1890.ts`, never silently resolved.
 
 ---
 
-## 7. Decisions requested
-1. Approve step 1, boundary hygiene and the `doneAt` fix, as the first build.
-2. How should the lifeline be retired in step 4: together with pre-strike demand (step 4b), or alone, with the fall in solvency measured?
-3. The fidelity gap on observations (§1.2): accept it, give NPC contractors a private note, or delay the player's use?
-4. Should steps 4 and 5 be ordered as proposed, or should step 5 come first? It is independent of step 4, and it is what a rigless Wildcatter needs.
+## 7. Decisions (round 2, recorded)
+1. **Step 1 approved:** boundary hygiene, after PR #28 merges with green CI.
+   - The baseline campaign results must be preserved identically.
+   - It formalises the separation of public knowledge, private commercial knowledge and sealed geological truth.
+2. **The fixed contract lifeline is retained** until historically grounded demand before a strike is implemented and functional (step 6).
+   - Investigate speculative ventures on surface indications, water wells, and other legitimate period drilling demand.
+   - Do not manufacture demand around player finances, or target solvency rates.
+   - If the historical evidence is insufficient, the lifeline stays, temporarily.
+3. **NPC contractors keep private observational notes** of the wells they drill, the player's included. These notes may inform their later commercial and exploration decisions (§1.2).
+   - Information access is symmetric; reasoning fidelity need not be.
+   - The existing evidence architecture is reused.
+   - No sealed outcome is exposed, and no contractor knows more than it could observe.
+4. **Operator/driller separation comes first:** the company hires drilling (step 4) before it sells drilling (step 5).
+
+**Revised sequence:**
+1. boundary hygiene;
+2. finite NPC contractors and rigs;
+3. client capital and settlement;
+4. the company hires drilling;
+5. the company sells drilling;
+6. historically grounded demand before a strike, and conditional retirement of the fixed contract work.
+
+**Principles carried with the sequence:**
+- Wildcatter, drilling contractor and integrated oil company emerge as viable business identities through economic decisions, not as explicit character classes.
+- I1–I8, F1–F5 and the frozen baseline are preserved. Each stage is measured independently.
+- Outcomes are not tuned to restore the baseline's percentages after an intentional economic change.
+- Each stage after step 1 is reviewed on its own before it is built.

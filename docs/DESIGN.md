@@ -125,6 +125,20 @@ tests/
 - `sim/**` cannot import `ui`, `render`, `app` or any browser API.
 - `ui/**` and `render/**` cannot import `sim/geology/truth`. They read the subsurface **only** through `sim/knowledge`. This makes the truth/knowledge separation a compile-time guarantee rather than a convention. A dev-only `debug/godview` is the single exception, stripped from production builds.
 
+**Three classes of information** (contract-market step 1; `docs/investigations/contract-market-plan.md` §1):
+
+| Class | What | Where | Who may read it |
+|---|---|---|---|
+| **Sealed geological truth** | The ground, and whatever follows from it before anyone could observe it: rocks, fluids, tanks, what a seat seals, drillers' true ability, a rival well's outcome and its finishing time | `sim/geology/truth`, `sim/hidden` | The engine's physics only. Lint seals it from `ui`, `render`, `app`, `content`, `sim/rush`, `sim/commercial` and the company's readings |
+| **Private commercial knowledge** | What a party holds and has not disclosed: its money and terms, and the notes its crews made of the holes they drilled | `sim/commercial` | That party's own decisions, and settlement. Lint seals it from `ui`, `render`, `app`, `content` and the company's readings. The player may only infer it. The company's own private knowledge is its books and notebook, which the player sees |
+| **Public information** | What Beaumont could see or hear: derricks, spuds, strikes, dry holes, shipments, lines, the printed map | `sim/rush/types`, news, `sim/surface` | Everyone |
+
+**Two invariants make this a property of the state as well as of the imports** (`tests/sim/boundary.test.ts`):
+- **I3:** two worlds that differ only in a hidden pending outcome show the player the same thing until it is known.
+- **I4:** the view the UI reads holds only allow-listed keys, never the hidden field or a party's private state.
+
+A new key in the view is a deliberate decision, made in that test.
+
 ### 3.2 The simulation contract
 
 ```ts
