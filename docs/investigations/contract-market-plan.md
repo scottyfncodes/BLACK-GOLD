@@ -132,6 +132,7 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - **Dependencies:** step 1.
 
 ### Step 3: ventures with finite capital, and settlement (NPC to NPC)
+> **Implemented** from `76d2b66`: see `step3-plan.md` for the model, the figures and their standing, the defects found and fixed, the measurements and the emergent behaviour.
 - **What:**
   - A venture's purse becomes capital, held in private state.
   - Its affordable depth comes from its capital and the expected cost on public facts. Its actual cost comes from the hidden outcome: days, failures, a lost hole.

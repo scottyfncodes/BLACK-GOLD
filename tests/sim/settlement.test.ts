@@ -63,9 +63,9 @@ describe("the arithmetic of a contract", () => {
   it("an idle contractor ships out when its money is gone, or when the waiting would cost more than a job clears", () => {
     expect(leaves(CONTRACT.railCents, 1, 0.5, priorJobCents)).toBe("broke");
     expect(leaves(100_000, 1, 0, priorJobCents)).toBe("slack");
-    // Fourth in line at one venture in twenty days: 80 days' keep against what a job clears.
-    expect(leaves(100_000, 4, 0.05, 80 * CONTRACT.idleDayCents + 1)).toBeNull();
-    expect(leaves(100_000, 4, 0.05, 80 * CONTRACT.idleDayCents - 1)).toBe("slack");
+    // Fourth in line at one venture in twenty days: 80 days' keep against what a job clears and the fare out.
+    expect(leaves(100_000, 4, 0.05, 80 * CONTRACT.idleDayCents - CONTRACT.railCents + 1)).toBeNull();
+    expect(leaves(100_000, 4, 0.05, 80 * CONTRACT.idleDayCents - CONTRACT.railCents - 1)).toBe("slack");
   });
 });
 
@@ -88,6 +88,20 @@ describe("five years of the field's Rush, with money", () => {
       for (const wellId of Object.keys(c?.contracts ?? {})) expect(r.wells.find((x) => x.id === wellId)?.status, `contract on ${wellId}`).toBe("drilling");
     });
     for (const v of arrivals.values()) expect(v).toBe(CONTRACT.arrivalCashCents);
+  });
+
+  it("a new contractor comes only when no contractor that left with money could come back instead", () => {
+    let known = new Set<string>();
+    fieldRun(5 * 365, (w) => {
+      const r = raw(w).rush;
+      const books = raw(w).commercial?.books ?? {};
+      for (const c of r.contractors ?? []) {
+        if (known.has(c.id)) continue;
+        // A new contractor today: every one that left for want of work had too little for the fare back.
+        for (const o of (r.contractors ?? []).filter((x) => known.has(x.id) && x.left?.why === "slack")) expect(books[o.id]!.cashCents, `${o.id} could have come back`).toBeLessThan(CONTRACT.railCents);
+      }
+      known = new Set((r.contractors ?? []).map((c) => c.id));
+    });
   });
 
   it("rigs ship out when the work dries up, and one that left with money is the one that comes back", () => {

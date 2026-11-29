@@ -74,13 +74,14 @@ export function settlement(form: ContractForm, ft: number, days: number, lost: b
  * Whether an idle contractor ships its rig out. It cannot wait once its money is down to the rail
  * fare out; otherwise it waits while the county's draw gives it work worth the waiting: its turn
  * among the idle rigs (hired in the order they came), at the rate ventures form now (public
- * excitement), against what a job has earned it on average (or a day-work hole, before any).
+ * excitement). Waiting costs its keep until then; leaving costs the fare out and the job it would
+ * have had. It leaves when the first is the dearer.
  */
 export function leaves(cashCents: number, turn: number, venturesPerDay: number, expectedJobCents: number): "broke" | "slack" | null {
   if (cashCents <= CONTRACT.railCents) return "broke";
   if (venturesPerDay <= 0) return "slack";
   const waitDays = turn / venturesPerDay;
-  return waitDays * CONTRACT.idleDayCents > expectedJobCents ? "slack" : null;
+  return waitDays * CONTRACT.idleDayCents > expectedJobCents + CONTRACT.railCents ? "slack" : null;
 }
 
 /** Before a contractor has drilled anything: what a day-work hole of middling depth would clear. */
