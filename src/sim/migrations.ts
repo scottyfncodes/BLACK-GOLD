@@ -258,7 +258,24 @@ export function v9ToV10(input: Record<string, unknown>): Record<string, unknown>
   return world;
 }
 
-export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10 };
+/**
+ * v10 → v11: boundary hygiene (contract-market step 1). A rival well's finishing time was kept in
+ * public state from the spud, and it encoded the hidden depth the hole would end at. A finished
+ * well keeps it as the day it was known to have finished; a well still drilling forgets it (its
+ * scheduled event still holds it). Nothing about play changes.
+ */
+export function v10ToV11(input: Record<string, unknown>): Record<string, unknown> {
+  const world = structuredClone(input) as unknown as WorldState & Record<string, unknown>;
+  const ops = world.systems.operations as { rush?: { wells?: Record<string, unknown>[] } } | undefined;
+  for (const w of ops?.rush?.wells ?? []) {
+    if (!("doneAt" in w)) continue;
+    w.knownAt = w.status === "drilling" ? null : w.doneAt;
+    delete w.doneAt;
+  }
+  return world;
+}
+
+export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11 };
 
 /** Invariants a loaded world must hold beyond its shape. Returns a reason, or null. */
 export function worldProblem(world: WorldState): string | null {

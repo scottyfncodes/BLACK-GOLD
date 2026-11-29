@@ -95,4 +95,8 @@ describe("the field's golden run (M8)", () => {
 // with the Rush, the rate by distance, no 150-bbl cap). The ten-year run has no oil and is unchanged.
 // Re-pinned on purpose for M10b: a purchaser lays a gathering line to this field (day 120, open day
 // 139, taken up day 455 as the field declines), and its wells run oil to it (with what each made, before sediment).
-const GOLDEN_FIELD_HASH = "0735b337e8f2ab";
+// Contract-market step 1 (boundary hygiene) moved it from "0735b337e8f2ab" by state alone: a rival well
+// no longer carries its finishing time in public state from the spud (`doneAt`, which encoded the hidden
+// depth); a finished well carries `knownAt` instead. Mapping doneAt → knownAt (null while drilling), the
+// world is byte-identical before and after (strip-probe over all 17 rival wells); play is unchanged.
+const GOLDEN_FIELD_HASH = "1c52ab3d8b1fc9";

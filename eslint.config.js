@@ -11,6 +11,12 @@ import tseslint from "typescript-eslint";
  *    learn rather than be told (sim/hidden: drillers' true ability, what a casing seat seals).
  */
 const TRUTH = ["**/sim/geology/truth", "**/sim/geology/truth/**", "**/geology/truth", "**/geology/truth/**", "**/sim/hidden", "**/sim/hidden/**", "**/hidden/**"];
+/**
+ * Private commercial knowledge (sim/commercial): what a counterparty holds and has not disclosed
+ * (its money, its terms, its crews' notes). Not truth, and not public: the player may only infer it.
+ * Counterparties' own decisions (sim/rush) and settlement may read it; nothing the player is shown may.
+ */
+const COMMERCIAL = ["**/sim/commercial", "**/sim/commercial/**", "**/commercial", "**/commercial/**"];
 
 export default tseslint.config(
   { ignores: ["dist", "node_modules", "test-results", "playwright-report", "gitcraft-out"] },
@@ -63,6 +69,21 @@ export default tseslint.config(
     },
   },
   {
+    // Private commercial knowledge holds what parties observed and own, never truth.
+    files: ["src/sim/commercial/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: TRUTH, message: "Private commercial knowledge is what a party observed or owns: no truth and nothing hidden." },
+            { group: ["**/ui", "**/ui/**", "**/render", "**/render/**", "**/app", "**/app/**", "preact", "preact/**"], message: "sim/ must not depend on UI, rendering or the app layer." },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The company's readings of the ground (M7, M9a) are built from its evidence only.
     files: ["src/sim/knowledge/reading.ts", "src/sim/knowledge/rises.ts", "src/sim/knowledge/beds.ts"],
     rules: {
@@ -71,6 +92,7 @@ export default tseslint.config(
         {
           patterns: [
             { group: TRUTH, message: "The company reads the ground from its evidence only: no truth and nothing hidden." },
+            { group: COMMERCIAL, message: "The company reads the ground from its own evidence only, never another party's private commercial knowledge." },
             { group: ["**/ui", "**/ui/**", "**/render", "**/render/**", "**/app", "**/app/**", "preact", "preact/**"], message: "sim/ must not depend on UI, rendering or the app layer." },
           ],
         },
@@ -84,7 +106,7 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: TRUTH, message: "UI and rendering read the subsurface only through sim/knowledge, never geological truth." }, { group: ["**/debug/**", "**/debug"], message: "The dev god view is loaded only by main.tsx in development." }] },
+        { patterns: [{ group: TRUTH, message: "UI and rendering read the subsurface only through sim/knowledge, never geological truth." }, { group: COMMERCIAL, message: "UI and rendering never read another party's private commercial knowledge: the player may only infer it." }, { group: ["**/debug/**", "**/debug"], message: "The dev god view is loaded only by main.tsx in development." }] },
       ],
     },
   },

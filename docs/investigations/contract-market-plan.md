@@ -99,6 +99,13 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - The M10 closeout outputs (`M10-PLAN.md` §8f) and the M10b validation (§8d) are the frozen baselines for the field and the Rush.
 
 ### Step 1: boundary hygiene (no change in behaviour)
+> **Implemented** (PR after #28). Changes:
+> - `doneAt` was replaced by `knownAt` (null while drilling); schema 11, migration `v10ToV11`.
+> - `sim/commercial` was added with its lint seals.
+> - I3 and I4 tests were added; DESIGN.md §3.1 was updated.
+> - The field golden was re-pinned by strip-probe (byte-identical after mapping).
+> - The ten-year golden is unchanged.
+> - The m7 first-hour baseline and the M10 closeout study were re-run; their results are in the PR.
 - **What:**
   - Remove `doneAt` from public `RushState`. The completion time stays in the hidden pending record and the scheduled event.
   - Introduce the private-state store and its lint seal (`sim/market` private: allowed in sim systems, forbidden to UI, render, app and knowledge).

@@ -18,8 +18,12 @@ export interface RivalWell {
   x: number;
   y: number;
   spudAt: GameTime;
-  /** When it is known to have finished (public once reached). */
-  doneAt: GameTime;
+  /**
+   * When it was known to have finished: null while it is drilling. Public only once reached.
+   * (Before schema 11 this held the finishing time from the spud, which encoded the hidden depth
+   * the hole would end at; the finishing time now lives only in the scheduled event.)
+   */
+  knownAt: GameTime | null;
   status: RivalStatus;
   /** The depth it ended at, once known. */
   depthFt: number | null;

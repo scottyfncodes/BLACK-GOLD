@@ -1202,7 +1202,7 @@ function tellNews(ctx: Ctx, n: { event: "spud" | "oil" | "gas" | "dry" | "shipme
 function publicWells(st: OperationsState): PublicWell[] {
   const out: PublicWell[] = [];
   for (const e of st.notebook) if (e.kind === "account") out.push({ x: e.x, y: e.y, t: e.t, result: e.result, depthFt: e.deepestFt });
-  for (const w of st.rush.wells) if (w.status !== "drilling") out.push({ x: w.x, y: w.y, t: w.doneAt, result: w.status, depthFt: w.depthFt ?? 0 });
+  for (const w of st.rush.wells) if (w.status !== "drilling") out.push({ x: w.x, y: w.y, t: w.knownAt!, result: w.status, depthFt: w.depthFt ?? 0 });
   return out;
 }
 
@@ -1241,7 +1241,8 @@ function rushDay(ctx: Ctx): void {
   const id = `rv-${r.next++}`;
   const out = resolveRival(ctx.seed, site.x, site.y, ctx.random("rush:purse"), ctx.random("rush:luck"), ctx.random("rush:lost"));
   const doneAt = now + out.days * MINUTES_PER_DAY;
-  const well: RivalWell = { id, name: `${operator}'s No. ${n}`, operator, surveyId: site.surveyId, x: site.x, y: site.y, spudAt: now, doneAt, status: "drilling", depthFt: null };
+  // When it will finish is hidden (it follows from the ground): only the scheduled event holds it.
+  const well: RivalWell = { id, name: `${operator}'s No. ${n}`, operator, surveyId: site.surveyId, x: site.x, y: site.y, spudAt: now, knownAt: null, status: "drilling", depthFt: null };
   r.wells.push(well);
   st.field.pending[id] = { result: out.result, depthFt: out.depthFt };
   ctx.schedule(doneAt, "rush.done", { id });
@@ -1261,6 +1262,7 @@ function rushDone(ctx: Ctx, id: string): void {
   delete st.field.pending[id];
   w.status = out.result;
   w.depthFt = out.depthFt;
+  w.knownAt = ctx.now;
   // The depth is the top of the pay, rounded to the foot: the well is opened a little into it, so
   // the tap finds the trap the well found rather than the rock just above it (M10 Stage 2: before,
   // about half of rival oil wells opened a private 63,000-bbl tank the geology does not hold).
