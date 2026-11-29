@@ -17,6 +17,7 @@
  * own plans (a rig on its way to the county). Later steps add their money and notes. Imports no truth.
  */
 import type { AccountEvidence, SampleEvidence } from "../knowledge/types";
+import type { ContractForm } from "./contracts";
 
 /** In what capacity a party saw a hole: as the operator whose hole it was, or as the contractor drilling it. */
 export type Capacity = "operator" | "contractor";
@@ -35,11 +36,39 @@ export interface PrivateNote {
   evidence: AccountEvidence | SampleEvidence;
 }
 
+/** A contractor's own books (step 3): private. What Beaumont sees of it is its rig, at work or idle, here or gone. */
+export interface ContractorBooks {
+  cashCents: number;
+  /** Paid by ventures, and spent on drilling, idling and rail: since it first came to the county. */
+  earnedCents: number;
+  spentCents: number;
+  /** Holes it has finished, and those it lost by the foot (earning nothing for them). */
+  jobs: number;
+  lostByFoot: number;
+  /** What ventures owed it and could not pay. */
+  unpaidCents: number;
+  /** What its finished holes cleared, all told (paid less their drilling): its own measure of a job's worth. */
+  marginCents: number;
+}
+
+/** The terms of a rival well's drilling and the venture's money behind it (step 3): private to the two parties. */
+export interface RigContract {
+  contractor: string;
+  form: ContractForm;
+  /** The venture's money for the hole, after its derrick. Null for a hole spudded before step 3 (paid in full). */
+  capitalCents: number | null;
+  startedAt: number;
+}
+
 /**
- * The county's contractors' private plans (step 2). Not in the view: Beaumont learns of a rig when
- * it comes in by rail, not when a contractor somewhere decides to send it.
+ * The county's contractors' private affairs. Not in the view: Beaumont learns of a rig when it comes
+ * in by rail, not when a contractor somewhere decides to send it, and it never sees their books.
  */
 export interface CommercialState {
   /** Rigs a contractor has started for the county by rail, not yet arrived. */
   rigsEnRoute: number;
+  /** Step 3: each contractor's books, by contractor id. */
+  books?: Record<string, ContractorBooks>;
+  /** Step 3: the contract on each rival well being drilled, by well id. */
+  contracts?: Record<string, RigContract>;
 }

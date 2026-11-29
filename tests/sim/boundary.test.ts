@@ -44,10 +44,11 @@ describe("I4: the view holds public facts only", () => {
     expect(Object.keys(v.rush).sort()).toEqual([...RUSH_KEYS].sort());
     for (const r of v.rush.wells) expect(Object.keys(r).sort(), r.id).toEqual([...RIVAL_WELL_KEYS].sort());
     expect(v.rush.contractors?.length).toBeGreaterThan(0);
-    for (const c of v.rush.contractors ?? []) expect(Object.keys(c).sort(), c.id).toEqual([...CONTRACTOR_KEYS].sort());
+    // `left` is present only once a contractor has shipped its rig out (step 3).
+    for (const c of v.rush.contractors ?? []) expect(Object.keys(c).filter((k) => k !== "left").sort(), c.id).toEqual([...CONTRACTOR_KEYS].sort());
     for (const q of v.rush.waiting ?? []) expect(Object.keys(q).sort(), q.id).toEqual([...WAITING_KEYS].sort());
-    // A contractor's plan to send a rig is its own until the rig comes in.
-    expect(JSON.stringify(v)).not.toContain("rigsEnRoute");
+    // A contractor's plan to send a rig is its own until the rig comes in; its books and contracts are its own (step 3).
+    for (const k of ["rigsEnRoute", "earnedCents", "unpaidCents", "marginCents", "lostByFoot", "\"contracts\"", "\"books\""]) expect(JSON.stringify(v), k).not.toContain(k);
   });
 
   it("a rival well still drilling shows no finishing time and no depth", () => {

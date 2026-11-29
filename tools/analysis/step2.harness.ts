@@ -1,8 +1,10 @@
 /*
- * Contract-market step 2 (analysis only; not in CI): the Rush with finite rigs, paired against the
- * build before it on the same strike worlds (the M10 closeout's 95), five years from the company's
- * strike, passive. Runs on either build: before step 2 there are no contractors and nothing waits.
- * Run: OUT=/path/s2.jsonl WORLDS=240 SHARD=0 SHARDS=1 \
+ * Contract-market steps 2–3 (analysis only; not in CI): the Rush with finite rigs (and, from step 3,
+ * money), paired against the build before on the same strike worlds (the M10 closeout's 95), five
+ * years from the company's strike, passive. Runs on any build: before step 2 there are no contractors;
+ * before step 3, no books and no departures. Contractors' books are read for analysis only (they are
+ * private in play).
+ * Run: OUT=/path/s.jsonl WORLDS=240 SHARD=0 SHARDS=1 \
  *   npx vitest run --config tools/analysis/vitest.config.mjs --disableConsoleIntercept tools/analysis/step2.harness.ts
  * Truth is read only to find each world's first site (as in M8–M10); the record is of public facts.
  */
@@ -73,7 +75,10 @@ function drillOut(w: WorldState, quitBelowFt: number): "oil" | "other" {
 
 
 
-type Rig = { id: string; arrivedAt: number; wellId: string | null };
+type Rig = { id: string; arrivedAt: number; wellId: string | null; left?: { at: number; why: string } | null };
+type Books = { cashCents: number; earnedCents: number; spentCents: number; jobs: number; lostByFoot: number; unpaidCents: number; marginCents: number };
+type Commercial = { books?: Record<string, Books>; contracts?: Record<string, { form: string }> };
+const commercialOf = (w: WorldState) => (w.systems.operations as unknown as { commercial?: Commercial }).commercial;
 type Venture = { id: string; since: number };
 type Rush = { wells: { id: string; status: string; spudAt: number }[]; contractors?: Rig[]; waiting?: Venture[] };
 const rushOf = (w: WorldState) => (operationsOf(w).rush as unknown as Rush);
@@ -84,24 +89,39 @@ function play(start: WorldState) {
   const t0 = w.time;
   const waits: number[] = [];
   const seenWaiting = new Map<string, number>();
-  let maxDrilling = 0, maxWaiting = 0;
+  let maxDrilling = 0, maxWaiting = 0, idleRigDays = 0, waitingAfterDeparture = 0, footage = 0, day = 0;
+  let firstDeparture: number | null = null;
   const rigsAt: Record<string, number> = {};
+  const seenContracts = new Set<string>();
   for (let d = 1; d <= 5 * 365; d++) {
     gameEngine.advance(w, t0 + d * DAY);
     const r = rushOf(w);
     maxDrilling = Math.max(maxDrilling, r.wells.filter((x) => x.status === "drilling").length);
+    const here = (r.contractors ?? []).filter((c) => !c.left);
+    idleRigDays += here.filter((c) => c.wellId === null).length;
+    if (firstDeparture === null && (r.contractors ?? []).some((c) => c.left)) firstDeparture = d;
+    if (firstDeparture !== null && (r.waiting?.length ?? 0) > 0) waitingAfterDeparture++;
+    for (const [id, k] of Object.entries(commercialOf(w)?.contracts ?? {})) if (!seenContracts.has(id)) { seenContracts.add(id); if (k.form === "footage") footage++; else day++; }
     maxWaiting = Math.max(maxWaiting, r.waiting?.length ?? 0);
     const now = new Set((r.waiting ?? []).map((v) => v.id));
     for (const v of r.waiting ?? []) if (!seenWaiting.has(v.id)) seenWaiting.set(v.id, v.since);
     for (const [id, since] of seenWaiting) if (!now.has(id) && since >= 0) { waits.push(Math.round((w.time - since) / DAY)); seenWaiting.set(id, -1); }
-    if (d === 365 || d === 2 * 365 || d === 5 * 365) rigsAt[`y${d / 365}`] = r.contractors?.length ?? 0;
+    if (d === 365 || d === 2 * 365 || d === 5 * 365) rigsAt[`y${d / 365}`] = (r.contractors ?? []).filter((c) => !c.left).length;
   }
   const news = knowledgeOf(w).evidence.filter((e) => e.kind === "news").map((e) => (e as { text: string }).text);
   const gaveUp = news.filter((t) => /no rig could be had/.test(t)).length;
   const r = rushOf(w);
   const spuds = r.wells.map((x) => Math.round((x.spudAt - t0) / DAY)).sort((a, b) => a - b);
   const lines = ((operationsOf(w) as unknown as { haul?: { lines?: { openAt: number }[] } }).haul?.lines ?? []);
+  const books = Object.values(commercialOf(w)?.books ?? {});
+  const departures = news.filter((t) => /has shipped its rig out of Beaumont/.test(t)).length;
+  const broke = news.filter((t) => /its money spent, its outfit is sold/.test(t)).length;
+  const returns = news.filter((t) => /has come back to Beaumont by rail/.test(t)).length;
+  const arrivalsNew = news.filter((t) => /has come in by rail to Beaumont/.test(t)).length;
   return {
+    contractors: (r.contractors ?? []).length, departures, broke, returns, arrivalsNew, firstDeparture, waitingAfterDeparture, idleRigDays,
+    footage, day, lostByFoot: books.reduce((a, b) => a + b.lostByFoot, 0), unpaidCents: books.reduce((a, b) => a + b.unpaidCents, 0),
+    contractorCash: books.map((b) => b.cashCents / 100), contractorMargin: books.map((b) => b.marginCents / 100), contractorJobs: books.map((b) => b.jobs),
     worth: worth(w), rivalWells: r.wells.length, rivalOil: r.wells.filter((x) => x.status === "oil").length,
     firstSpud: spuds[0] ?? null, spudsYear1: spuds.filter((s) => s <= 365).length, maxDrilling, maxWaiting,
     rigs: rigsAt, waits, gaveUp, lines: lines.length, firstLineOpen: lines.length ? Math.round((Math.min(...lines.map((l) => l.openAt)) - t0) / DAY) : null,
