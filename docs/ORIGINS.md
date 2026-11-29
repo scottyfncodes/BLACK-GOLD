@@ -153,6 +153,22 @@ These are approved as design decisions. Implementation is **not** authorised: ea
    - markets exist independently of the player;
    - economic participants operate with finite resources, capacity and obligations.
 
+### Round 2 (recorded; detail in `investigations/contract-market-plan.md` §7)
+5. **The build sequence:**
+   1. boundary hygiene;
+   2. finite NPC contractors and rigs;
+   3. client capital and settlement;
+   4. the company hires drilling;
+   5. the company sells drilling;
+   6. historically grounded demand before a strike, with conditional retirement of the fixed contract work.
+
+   Only step 1 is approved for implementation. Each later step is reviewed on its own.
+6. **The fixed contract lifeline is retained** until historically grounded demand before a strike is functional. If the evidence is insufficient, it stays, temporarily.
+7. **NPC contractors keep private notes** of what they observe on the wells they drill, the player's included.
+   - Access to information is symmetric; reasoning fidelity need not be.
+   - No contractor gains a sealed outcome, or knowledge beyond what it could observe.
+8. **Business identities emerge from decisions.** Wildcatter, drilling contractor and integrated oil company are viable business identities that emerge through economic decisions, not explicit character classes.
+
 ### Design guardrails (recorded)
 - Equal economic constraints do not require equal simulation fidelity between the player and NPC participants.
 - The Driller origin must not become a guaranteed-profit loop, or a financially safer tutorial for the Operator path.

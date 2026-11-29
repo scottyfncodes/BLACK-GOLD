@@ -25,7 +25,7 @@ These are measurements of the game *before* a planned change, kept so that the c
 
 **Findings:**
 - **M10 did not change the first hour.** These figures equal the Stage 2 measurement (`docs/M10-PLAN.md` §6.5) for the profiles that table reports: disciplined 17.1%, 21.2% and 60%; informed 11.7% and 87%.
-- **The contract lifeline carries much of the first hour.** Its fixed contract work (`company/recovery.ts`) is taken by 60–87% of the non-omniscient profiles. Retiring it is step 4 of `docs/investigations/contract-market-plan.md`, and the change will be measured against this file.
+- **The contract lifeline carries much of the first hour.** Its fixed contract work (`company/recovery.ts`) is taken by 60–87% of the non-omniscient profiles. It is retained until historically grounded demand before a strike is functional (step 6 of `docs/investigations/contract-market-plan.md`). Every change will be measured against this file.
 
 ### Not covered by this baseline
 - Feel, waiting, and whether alternatives are visible to a person. Scripted profiles cannot measure these (`docs/M10-PLAN.md` §6.5); the PLAYCRAFT first-hour score of 70 (§7.4) is the qualitative baseline.
