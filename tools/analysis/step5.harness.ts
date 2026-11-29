@@ -137,7 +137,19 @@ function play(start: WorldState, site: { x: number; y: number }) {
   }
   let spot = 0, ownHoles = 0, ownOil = 0, turnOwn = PROFILE === "mixed";
   const jobs: Job[] = [];
-  let open: string | null = null, minCash = Infinity, rigDaysClient = 0, rigDaysOwn = 0, idleDays = 0, offers = 0;
+  let minCash = Infinity, rigDaysClient = 0, rigDaysOwn = 0, idleDays = 0;
+  const recorded = new Set<string>();
+  // Each job is recorded the moment it is settled (before the next offer can be accepted).
+  const record = (d: number) => {
+    const client = opsX(w).client;
+    if (!client?.settled || recorded.has(client.rivalId)) return;
+    recorded.add(client.rivalId);
+    const s = client.settled;
+    const c = jobCosts(w, client.rivalId);
+    const paid = s.paidCents / 100;
+    jobs.push({ form: client.form, depthFt: Math.round(client.hole.depthFt), days: Math.round((w.time - client.hole.spudAt) / DAY), result: client.hole.status === "gusher" ? "oil/gas" : "dry", lost: s.lost && client.form === "footage", withdrawn: !!client.withdrawn, owed: s.owedCents / 100, paid, short: s.shortCents / 100, crew: c.crew, fishing: c.fishing, margin: paid - c.crew - c.fishing, payDay: d });
+    if (PROFILE === "mixed") turnOwn = true;
+  };
   const forHire = PROFILE === "footage" || PROFILE === "day" ? PROFILE : PROFILE === "mixed" ? "footage" : null;
   const waits: number[] = [];
   const seenWaiting = new Map<string, number>();
@@ -148,7 +160,8 @@ function play(start: WorldState, site: { x: number; y: number }) {
       gameEngine.advance(w, t0 + d * DAY, { stopOnInterrupt: true });
       const q = ops(w).crew.pending;
       if (q) cmd(w, "crew.accept", { id: q.id });
-      if (opsX(w).offer) { offers++; cmd(w, "contract.accept"); }
+      record(d);
+      if (opsX(w).offer) { if (PROFILE === "mixed" && turnOwn) cmd(w, "contract.decline"); else cmd(w, "contract.accept"); }
     }
     if (w.time < t0 + d * DAY) gameEngine.advance(w, t0 + d * DAY);
     const x = opsX(w);
@@ -156,18 +169,10 @@ function play(start: WorldState, site: { x: number; y: number }) {
     const ownBusy = !!own && (own.status === "rigging" || own.status === "drilling" || own.status === "stuck");
     const client = x.client;
     const clientBusy = !!client && (client.hole.status === "rigging" || client.hole.status === "drilling" || client.hole.status === "stuck");
-    if (clientBusy) { rigDaysClient++; open = client!.rivalId; }
+    record(d);
+    if (clientBusy) rigDaysClient++;
     else if (ownBusy) rigDaysOwn++;
     else idleDays++;
-    // A job just settled.
-    if (open && client && client.rivalId === open && client.settled) {
-      const s = client.settled;
-      const c = jobCosts(w, open);
-      const paid = s.paidCents / 100;
-      jobs.push({ form: client.form, depthFt: Math.round(client.hole.depthFt), days: Math.round((w.time - client.hole.spudAt) / DAY), result: client.hole.status === "gusher" ? "oil/gas" : "dry", lost: s.lost && client.form === "footage", withdrawn: !!client.withdrawn, owed: s.owedCents / 100, paid, short: s.shortCents / 100, crew: c.crew, fishing: c.fishing, margin: paid - c.crew - c.fishing, payDay: d });
-      open = null;
-      if (PROFILE === "mixed") turnOwn = true;
-    }
     // An own hole that came in: cap it.
     if (own && own.status === "gusher" && own.outcome?.startsWith("OIL") && !ops(w).production.producers.some((p) => p.wellId === own.id)) { if (!rej(cmd(w, "prod.cap"))) ownOil++; }
     // The company's own drilling (own, and mixed in its turn).
@@ -195,7 +200,7 @@ function play(start: WorldState, site: { x: number; y: number }) {
   const onOurs = new Set(knowledgeOf(w).evidence.filter((e) => e.kind === "news" && /with the company's rig/.test((e as { text: string }).text)).map((e) => (e as { wellId?: string }).wellId));
   const companyWells = r.wells.filter((x) => onOurs.has(x.id));
   return {
-    profile: PROFILE, jobs, offers, ownHoles, ownOil, rigDaysClient, rigDaysOwn, idleDays, minCash,
+    profile: PROFILE, jobs, offers: opsX(w).contracting?.offers ?? 0, declined: opsX(w).contracting?.declined ?? 0, booked: opsX(w).contracting?.jobs ?? 0, ownHoles, ownOil, rigDaysClient, rigDaysOwn, idleDays, minCash,
     ventureOilOnCompanyRig: companyWells.filter((x) => x.status === "oil").length, ventureHolesOnCompanyRig: companyWells.length,
     contractors: (r.contractors ?? []).length,
     departures: news.filter((t) => /has shipped its rig out of Beaumont/.test(t)).length,
