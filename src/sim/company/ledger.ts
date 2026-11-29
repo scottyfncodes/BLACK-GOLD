@@ -26,7 +26,9 @@ export type Account =
   | "wages"
   | "fieldwork"
   | "interest"
-  | "loan";
+  | "loan"
+  /** Step 4: money set aside with a contractor for a hole, until the hole is settled. */
+  | "deposit";
 
 /** What an entry is about, for the ledger book's grouping. */
 export type Category = "opening" | "lease" | "fieldwork" | "drilling" | "equipment" | "operating" | "production" | "bank";

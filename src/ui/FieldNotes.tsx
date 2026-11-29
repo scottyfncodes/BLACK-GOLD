@@ -5,6 +5,8 @@ import { haulQuote, worthHauling, activeLease, askingTerms, publicNews, lineAllI
 import { GroundReading, HoleAccount, RiseCase, riseOf } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
+import { useState } from "preact/hooks";
+import type { HirePlan } from "./MapFigure";
 
 interface Props {
   runtime: GameRuntime;
@@ -12,6 +14,8 @@ interface Props {
   selection: Selection;
   onSelect: (s: Selection) => void;
   onStake: () => void;
+  /** Step 4: stake a hole for a contractor's rig (an idle one, or the next free). */
+  onHire: (plan: HirePlan) => void;
   onOpenRig: () => void;
   onOpenBooks: () => void;
   onOpenCrew: () => void;
@@ -130,6 +134,79 @@ function LeaseBlock({ runtime, snap, surveyId }: { runtime: GameRuntime; snap: S
 }
 
 const dollars = (n: number) => "$" + Math.floor(n).toLocaleString("en-US");
+
+/** A contractor's driller as the county knows him: holes he has drilled here, and how they ended. */
+function countyRecord(r: { wells: number; oil: number; dry: number } | undefined): string {
+  if (!r || r.wells === 0) return "No hole in this county yet";
+  const ends = [r.oil && `${r.oil} with oil`, r.dry && `${r.dry} dry or lost`].filter(Boolean).join(", ");
+  return `${r.wells === 1 ? "1 hole" : `${r.wells} holes`} in the county${ends ? `: ${ends}` : ""}`;
+}
+
+/**
+ * Step 4: hiring a contractor's rig for the company's hole. The company chooses among the idle rigs
+ * and how much to set aside; the terms are the contractor's. With none idle, it takes its turn in
+ * the line, behind every venture already waiting.
+ */
+function HireBlock({ runtime, snap, leased, drilling, onHire }: { runtime: GameRuntime; snap: Snapshot; leased: boolean; drilling: boolean; onHire: (plan: HirePlan) => void }) {
+  const hire = snap.ops.hire;
+  const [pick, setPick] = useState(1);
+  if (!hire) return null;
+  const contractors = snap.ops.rush.contractors ?? [];
+  const records = snap.ops.rush.drillerRecords ?? {};
+  if (hire.waiting) {
+    const where = SURVEYS.find((s) => s.id === hire.waiting!.surveyId)?.name ?? "";
+    return (
+      <div class="hire" data-testid="hire">
+        <h3>A contractor's rig</h3>
+        <p data-testid="hire-waiting">The company is {hire.waiting.place === 1 ? "first" : `number ${hire.waiting.place}`} in line for the next free rig, for the {where} survey, with {dollars(hire.waiting.depositCents / 100)} to set aside. Ventures ahead of it are hired first.</p>
+        <div class="acts">
+          <button type="button" class="button" data-testid="hire-cancel" onClick={() => runtime.command("hire.cancel", {})}>Leave the line<small>nothing is spent while waiting</small></button>
+        </div>
+      </div>
+    );
+  }
+  const deposit = hire.offers[0]?.byDeposit[pick]?.depositCents ?? [40_000, 70_000, 100_000][pick]!;
+  const ended = !!snap.ops.outcome.ended;
+  const short = snap.ops.cash < COSTS.rigUp + deposit / 100;
+  const why = ended ? "the company is finished" : drilling ? "one well at a time" : !leased ? "lease the land first" : short ? `${dollars(COSTS.rigUp + deposit / 100)} with the derrick` : null;
+  const terms = (o: { form: "footage" | "day"; limitFt: number | null; limitDays: number | null }) =>
+    o.form === "footage" ? `By the foot, to ${o.limitFt!.toLocaleString("en-US")} ft: a lost hole costs the company nothing` : `By the day only, for ${o.limitDays} days: every day is the company's, hole made or not`;
+  return (
+    <div class="hire" data-testid="hire">
+      <h3>Or hire a contractor's rig</h3>
+      <p class="meta">The company pays its derrick ({dollars(COSTS.rigUp)}) and sets money aside with the contractor; what the hole does not use comes back. The contractor names the terms, and its crew works the tools.</p>
+      <div class="hire-deposit" role="radiogroup" aria-label="Money to set aside">
+        {[40_000, 70_000, 100_000].map((d, i) => (
+          <button key={d} type="button" role="radio" aria-checked={pick === i} data-testid={`deposit-${d / 100}`} onClick={() => setPick(i)}>{dollars(d / 100)}</button>
+        ))}
+      </div>
+      {hire.offers.length === 0 ? (
+        <>
+          <p data-testid="hire-none">Every rig in the county is at work{(snap.ops.rush.waiting?.length ?? 0) > 0 ? `, and ${snap.ops.rush.waiting!.length === 1 ? "one venture is" : `${snap.ops.rush.waiting!.length} ventures are`} waiting ahead of the company` : ""}.</p>
+          <div class="acts">
+            <button type="button" class="button" data-testid="hire-wait" disabled={!!why} onClick={() => onHire({ wait: true, depositCents: deposit })}>Wait for the next rig<small>{why ?? "tap the spot; paid when a rig is hired"}</small></button>
+          </div>
+        </>
+      ) : (
+        <ul class="hire-offers" data-testid="hire-offers">
+          {hire.offers.map((o) => {
+            const c = contractors.find((k) => k.id === o.contractorId);
+            if (!c) return null;
+            const at = o.byDeposit[pick]!;
+            const man = c.driller;
+            return (
+              <li key={o.contractorId}>
+                <p><b>{c.name}</b>{man && <> · {man.name}, {man.years} years at the tools. <i>{man.remark}</i></>}</p>
+                <p class="meta">{man ? countyRecord(records[man.id]) : ""} · {terms(at)}</p>
+                <button type="button" class="button button-drill" data-testid={`hire-${o.contractorId}`} disabled={!!why} onClick={() => onHire({ contractorId: o.contractorId, depositCents: deposit, name: c.name })}>Hire this rig<small>{why ?? "then tap the spot"}</small></button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 const stakeNote = () => `${dollars(COSTS.rigUp)} to raise a derrick, then tap the spot`;
 
 function wellWords(w: Well): string {
@@ -275,7 +352,7 @@ function FieldNews({ snap, limit = 5 }: { snap: Snapshot; limit?: number }) {
 
 const memoryWord = (m: number) => (m > 0.85 ? "remembers well" : m > 0.7 ? "fair memory" : "hazy memory");
 
-export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpenRig, onOpenBooks, onOpenCrew }: Props) {
+export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire, onOpenRig, onOpenBooks, onOpenCrew }: Props) {
   const k = snap.knowledge;
   const task = k.task;
   const act = (type: string, payload: Record<string, string>) => () => runtime.command(type, payload);
@@ -339,6 +416,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onOpen
             Stake a well here<small>{snap.ops.outcome.ended ? "the company is finished" : !snap.ops.bank.rigOwned ? "the company has no rig" : snap.ops.contract ? "the rig is out on contract" : drilling ? "one rig at a time" : !leased ? "lease the land first" : stakeNote()}</small>
           </button>
         </div>
+        <HireBlock runtime={runtime} snap={snap} leased={leased} drilling={drilling} onHire={onHire} />
       </section>
     );
   }

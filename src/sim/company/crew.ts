@@ -147,6 +147,12 @@ function make(seed: string, id: string, starting: boolean): Driller {
   };
 }
 
+/**
+ * A contractor's driller (step 4): a man of the same kind as those looking for work in Beaumont,
+ * his ability as hidden (a pure function of the seed and his id), his name and talk as public.
+ */
+export const contractorDriller = (seed: string, contractorId: string): Driller => make(seed, `cd-${contractorId}`, false);
+
 /** The company's first driller: an ordinary hand, three dollars a day. */
 export const startingDriller = (seed: string): Driller => make(seed, "d0", true);
 

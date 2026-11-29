@@ -6,6 +6,7 @@
  * Imports no truth.
  */
 import type { GameTime } from "../core/time";
+import type { Driller, DrillerRecord } from "../company/crew";
 
 export type RivalStatus = "drilling" | "oil" | "gas" | "dry";
 
@@ -55,6 +56,8 @@ export interface Contractor {
    * Absent or null while it is here. Public: a rig loaded at the depot, or sold, is seen.
    */
   left?: { at: GameTime; why: "slack" | "broke" } | null;
+  /** Step 4: its driller, as Beaumont knows him (his name, his years, the talk). Absent before step 4's migration. */
+  driller?: Driller;
 }
 
 /** An operator that has taken a lease and is waiting for a rig to drill it. Public: the lease and the want are talked of. */
@@ -66,6 +69,8 @@ export interface WaitingVenture {
   y: number;
   /** When it began to wait. */
   since: GameTime;
+  /** Step 4: the company's own place in the queue, and the money it will set aside for the hole. */
+  company?: { depositCents: number };
 }
 
 export interface RushState {
@@ -75,6 +80,11 @@ export interface RushState {
   contractors?: Contractor[];
   /** Ventures waiting for a rig, oldest first (step 2). Absent until the first venture after a strike. */
   waiting?: WaitingVenture[];
+  /**
+   * Step 4: what Beaumont has seen contractors' drillers do, by driller id: the company's holes in
+   * full, other operators' holes as far as their outcome is known (wells, oil, dry). Public.
+   */
+  drillerRecords?: Record<string, DrillerRecord>;
   /** Names of the operators that have come, in order of arrival. */
   operators: string[];
   /** Barrels the other operators sent to the railhead this month and last (public: Beaumont's shipments). */

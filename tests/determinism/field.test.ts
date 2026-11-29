@@ -112,4 +112,7 @@ describe("the field's golden run (M8)", () => {
 // 153 and 169 after one hole each, a third on day 467 having lost three holes by the foot, the last on
 // day 512; it comes back on day 1,490 when a venture has waited for a rig, and leaves again on day
 // 1,540. 16 rival wells (3 oil). No venture is billed past its money.
-const GOLDEN_FIELD_HASH = "0586983f20449a";
+// Contract-market step 4 moved it from "0586983f20449a" by state alone: contractors now have their drillers,
+// Beaumont keeps those drillers' records, and contractors keep private notes of the holes they drill. With
+// those three left out, the run is byte-identical to step 3's (strip-probe): the company never hires here.
+const GOLDEN_FIELD_HASH = "0504016051e85f";

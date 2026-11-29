@@ -12,7 +12,7 @@ import { GEOLOGY_VERSIONS, isSeed, useGeologyVersion, MIGRATIONS as SIM_MIGRATIO
  *   3. add a test that loads a fixture saved at the old version.
  */
 export const SAVE_FORMAT = "black-gold-save";
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 export interface SaveFile {
   format: typeof SAVE_FORMAT;

@@ -18,6 +18,7 @@ import { dayRateCents, type Crew } from "./company/crew";
 import type { FieldState } from "./hidden/reservoir";
 import type { RushState } from "./rush/types";
 import type { CommercialState } from "./commercial";
+import { CONTRACT, DEPOSIT_PRESETS_CENTS, depositLimits, MIN_DEPOSIT_CENTS, termsForFt } from "./commercial/contracts";
 
 export type WellStatus = "rigging" | "drilling" | "stuck" | "gusher" | "dry";
 export type Operation = "rigup" | "bail" | "dress" | "case" | "fish" | "drive" | "swage";
@@ -55,6 +56,11 @@ export interface Well {
   unheeded?: Partial<Record<string, number>>;
   /** The company's driller in charge of this well (his record answers for it). */
   driller: string;
+  /**
+   * Step 4: the well is drilled with a contractor's rig, crew and driller, not the company's. The
+   * terms and the money set aside are the company's own business (it is a party), so they are here.
+   */
+  hired?: HiredRig | null;
   /** The rig is pulling this hole's casing until then. */
   pullingUntil?: number | null;
   /** Drive pipe going down, if any. */
@@ -89,6 +95,21 @@ export interface Well {
   idleTicks: number;
   /** The low-money warning has been given for this well. */
   lowFundsWarned: boolean;
+}
+
+/** A contractor's rig on the company's well (step 4). */
+export interface HiredRig {
+  contractor: string;
+  form: "footage" | "day";
+  /** Money set aside for the hole (held as a deposit, settled when the hole ends). */
+  depositCents: number;
+  /** How far the deposit takes the hole: feet by the foot, days by the day. */
+  limitFt: number | null;
+  limitDays: number | null;
+  /** The company was told the contract is near its end. */
+  warned?: boolean;
+  /** By the foot, the contractor's driller gave the hole up as lost (it earns nothing for it). */
+  lost?: boolean;
 }
 
 /** A month's contract drilling for another operator, with the company's own rig. */
@@ -148,7 +169,7 @@ export interface OperationsState {
 export const STARTING_CASH = 1500;
 /** The rig and tools the company starts with, carried in the books at this value (see company/bank.ts). */
 export const RIG_VALUE = RIG_BOOK;
-export const COSTS = { rigUp: 350, fishing: 60 } as const;
+export { COSTS } from "./costs";
 
 export interface OperationsView {
   /** Cash in hand (dollars), from the books, less rig time not yet entered. */
@@ -173,6 +194,35 @@ export interface OperationsView {
   rush: RushState;
   /** The field's hauling (public): teams, the rate's rise, a standing contract, the company's settings. Null before any well. */
   haul: HaulState | null;
+  /** Step 4: hiring a contractor's rig, as the company would be offered it. Null until a contractor has come to the county. */
+  hire: HireView | null;
+}
+
+/**
+ * Step 4: what the company would be offered. Each idle contractor's terms at the deposits the notes
+ * suggest (the form is what the contractor offers; its money, which decides it, stays its own), and
+ * the company's place in line.
+ */
+export interface HireView {
+  offers: { contractorId: string; byDeposit: { depositCents: number; form: "footage" | "day"; limitFt: number | null; limitDays: number | null }[] }[];
+  waiting: { place: number; surveyId: string; depositCents: number } | null;
+  minDepositCents: number;
+}
+
+function hireView(o: OperationsState): HireView | null {
+  const cs = o.rush?.contractors ?? [];
+  if (!cs.length) return null;
+  const books = o.commercial?.books ?? {};
+  const offers = cs.filter((c) => !c.left && c.wellId === null).map((c) => ({
+    contractorId: c.id,
+    byDeposit: DEPOSIT_PRESETS_CENTS.map((d) => {
+      const form = termsForFt(books[c.id]?.cashCents ?? CONTRACT.arrivalCashCents, depositLimits(d, "footage").limitFt!, books[c.id]);
+      return { depositCents: d, form, ...depositLimits(d, form) };
+    }),
+  }));
+  const q = o.rush.waiting ?? [];
+  const k = q.findIndex((v) => !!v.company);
+  return { offers, waiting: k < 0 ? null : { place: k + 1, surveyId: q[k]!.surveyId, depositCents: q[k]!.company!.depositCents }, minDepositCents: MIN_DEPOSIT_CENTS };
 }
 
 /** Rig time accrued today, in cents (whole cents, rounded once). */
@@ -182,7 +232,7 @@ export function accruedCents(o: OperationsState): number {
 
 export function operationsOf(world: Readonly<WorldState>): OperationsView {
   const o = world.systems.operations as unknown as OperationsState;
-  return { cash: (cashCents(o.ledger) - accruedCents(o)) / 100, debt: debtCents(o.ledger) / 100, ledger: o.ledger, leases: o.leases, production: o.production, bank: o.bank, contract: o.contract, outcome: o.outcome, crew: o.crew, tools: o.tools, dayRate: dayRateCents(o.crew) / 100, oilPriceCents: oilPriceCents(world.time), well: o.well, past: o.past, rush: o.rush, haul: o.haul ?? null };
+  return { cash: (cashCents(o.ledger) - accruedCents(o)) / 100, debt: debtCents(o.ledger) / 100, ledger: o.ledger, leases: o.leases, production: o.production, bank: o.bank, contract: o.contract, outcome: o.outcome, crew: o.crew, tools: o.tools, dayRate: dayRateCents(o.crew) / 100, oilPriceCents: oilPriceCents(world.time), well: o.well, past: o.past, rush: o.rush, haul: o.haul ?? null, hire: hireView(o) };
 }
 
 /** Samples are evidence like any other; they join the knowledge view. */
