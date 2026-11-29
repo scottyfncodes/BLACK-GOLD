@@ -167,7 +167,7 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - **Dependencies:** steps 1–3.
 
 ### Step 5: the company sells drilling (lifeline retained)
-> **Planned, for review:** `step5-plan.md`.
+> **Approved** (29 Nov 2026; decisions D1–D8 and the product principles: `step5-plan.md` §10). Built on an explicit rig-and-job foundation first (D7).
 
 - **What:**
   - When a venture needs a rig and the company's rig is idle, its offer reaches the company (I5).

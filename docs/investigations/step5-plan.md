@@ -1,6 +1,6 @@
-# Step 5: the company sells drilling (plan, for review)
+# Step 5: the company sells drilling (plan and decisions)
 
-> **Status: PROPOSED. Not approved for implementation.** Step 6 remains unapproved.
+> **Status: APPROVED (29 Nov 2026), decisions in §10.** Step 6 remains unapproved.
 > - **Starting point:** production `bcc45c5` (step 4 accepted, including the deviation in `step4-plan.md` §10.3: no rig can be summoned before any contractor has come to the county).
 > - **Frozen:** step 3 is the regression and economic baseline. Step 4's study findings (pace 73 against 35 ft a day, the larger Rush, churn, waiting) are preserved for later balancing and **not tuned** (decision of 29 Nov 2026).
 > - **Context:**
@@ -161,3 +161,54 @@ The audit and your direction (first oil as the *inciting incident*; building an 
 6. **D6, pace:** proceed untuned, with the contractor path's economics reported as provisional (§7.3)?
 7. **D7, engine structure (§7.1):** build step 5 on an explicit rig and job model first (recommended), or on the single well slot?
 8. **D8, history principle (§7.2):** exogenous, emergent, or anchored and emergent (recommended), as a principle to write the remaining roadmap against. No implementation implied.
+
+---
+
+## 10. Decisions (29 Nov 2026)
+1. **D1:** the scope in §1–§2 is approved. The fixed contract lifeline is unchanged.
+2. **D2:** the player may decline offers within a one-day response window. The asymmetry with NPC contractors, who never decline, is intentional and accepted.
+3. **D3:** the venture pays for the derrick and the casing. The historical practice remains **[OPEN]** and is recorded as unresolved.
+4. **D4:** what the company's crew logs on a client's hole contributes to the company's geological knowledge.
+5. **D5:** on day work, the venture funds fishing until its available money is exhausted.
+6. **D6:** proceed on the existing, untuned drilling pace. Profitability and competitive effects are labelled **provisional** wherever they are reported.
+7. **D7:** an explicit rig-and-job model is established before step 5, as an isolated PR that preserves behaviour and passes every applicable baseline protection.
+8. **D8:** the anchored historical mix (§7.2 iii) is adopted as a principle. **It is not implemented in step 5.**
+
+**Product principles recorded with these decisions:**
+- **Contract drilling should eventually be a legitimate standalone business strategy,** not merely a temporary way to finance the company's own wells.
+- **Historical design distinguishes three kinds of fact:**
+  1. anchored physical realities (for example, the giant dome under Big Hill and its quicksand);
+  2. historically timed external developments (for example, rotary drilling c. 1900–01);
+  3. emergent human outcomes (who strikes, when, and how it goes).
+- **Long-term progression runs from hands-on driller to oil company operator.** Delegation should eventually *reduce* repetitive manual work, not simply increase the number of holes the player must manage.
+
+**Implementation sequence:**
+1. Record these decisions.
+2. The rig-and-job foundation, as an isolated PR with all baseline protections demonstrated before merging.
+3. Step 5 on that foundation, in a separate PR.
+4. The complete regression suite and the contracting studies.
+5. A report of measured effects, deviations, unresolved questions and provisional findings.
+
+**The contracting study distinguishes:**
+- operating losses;
+- lost holes;
+- unpaid receivables;
+- cash-flow exposure;
+- opportunity cost.
+
+No tuning to manufacture a favourable result.
+
+**Out of scope for this work:**
+- M11;
+- rotary drilling;
+- Spindletop;
+- era-dependent economics;
+- step 6;
+- broader player-experience changes;
+- any change to the fixed contract lifeline.
+
+**The UI stays minimal,** but each offer is a transaction with an identifiable person or venture, not an anonymous task.
+
+**Gates:**
+- Stop and report if a baseline protection fails.
+- Goldens are not regenerated, and assertions are not weakened, to accommodate unintended behavioural change.
