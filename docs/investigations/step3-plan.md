@@ -57,15 +57,15 @@ The player's drilling is unchanged.
 
 ## 5. Measurements (paired against the frozen baselines)
 ### The first hour (`tools/analysis/baselines/`, m7, 240 worlds × 4 profiles)
-- **F5 holds.** All 765 campaigns in which nobody struck oil are byte-identical to the frozen baseline.
+- **F5 holds** (re-run on the final code). All 765 campaigns in which nobody struck oil are byte-identical to the frozen baseline.
 - Solvency and production at three years are unchanged in every world and profile.
 - **End capital against the baseline:**
 
 | Profile | Mean change | 95% CI |
 |---|---|---|
-| Informed | +$315 | $141–592 |
-| Disciplined | +$513 | $307–879 |
-| Omniscient | +$1,117 | $745–1,468 |
+| Informed | +$322 | $159–600 |
+| Disciplined | +$515 | $315–886 |
+| Omniscient | +$1,112 | $741–1,466 |
 
   These are within a few dollars of step 2. Money between other parties barely touches the company.
 
