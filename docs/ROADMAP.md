@@ -1,6 +1,7 @@
 # BLACK GOLD: from First Oil to Industrial Expansion
 
 > **Status: proposed, for review. Nothing here is authorised for implementation.**
+> **Update (after M10):** M10 is closed (`M10-PLAN.md` §8f). The combined game-design review, *what a company becomes*, is open in `COMBINED-REVIEW.md`, and Origins follows it. M11 is on hold and will be rescoped by that review.
 > Written after M9b. It assesses BLACK GOLD as a game rather than only as a simulation, and proposes how the 1890s become the foundation of the industrial journey rather than the whole of it. Evidence is cited from the measured findings in `DESIGN.md` §8.
 
 ---

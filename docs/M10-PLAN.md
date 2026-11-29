@@ -1,6 +1,6 @@
 # M10, Oil Above Ground, and M10.0, the First Hour: plans and Stage 1 findings
 
-> **Status: M10 closed (M10a and M10b accepted in the combined review; closeout findings in §8f). M11 is held until the combined review and the Origins discussion are complete.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
+> **Status: M10 closed (closeout accepted; §8f). The combined game-design review is open in `docs/COMBINED-REVIEW.md`. M11 is on hold, and every system and parameter is frozen until that review and the Origins discussion are complete.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
 > Wildcatter → Producer → Industrialist → Oil Baron. First oil should begin a new loop, not end the old one.
 
 ---
@@ -1069,6 +1069,16 @@ So land near a line can pay only by drilling it, which carries the full geologic
 - Research into purchaser-specific prices and contracts is deferred until a broader purchasing or market system warrants it.
 - The documented provisional calibrations and historical abstractions are retained. No further economic tuning without evidence of a problem; the closeout found none.
 - PLAYCRAFT's finding on passive production and accumulated wealth is accepted as the primary gameplay concern going forward. It is not addressed in M10.
+
+### 8f.5 Closeout accepted; deferred decisions (recorded at the opening of the combined review)
+- **PRs:** #25 and #26 are complete.
+- **Land speculation** around purchasers' lines is legitimate gameplay, not an exploit (§8f.1).
+- **Pipeline visibility** is resolved (§8f.2).
+- **Deferred:** the minor map label overlap (a line's label touching town lettering).
+- **Unchanged:** purchasers' abandonment parameters (`line.upkeepBblMonth` 3,000 and `line.slowMonthsToTakeUp` 3) (§8f.3).
+- **Carried into the combined review:** reservoir depletion and the lack of meaningful long-term production tails.
+  - A longer tail is a design hypothesis, not an approved change (`docs/COMBINED-REVIEW.md` §2).
+- **Frozen:** M10 is closed and M11 is on hold. All gameplay systems, parameters, geology versions and golden hashes are frozen pending the combined review and the Origins discussion.
 
 ---
 
