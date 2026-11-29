@@ -186,7 +186,7 @@ function testOf(h: Omit<RiseHole, "km" | "test">, lookedFor: [number, number | n
 /** The rises the company knows of, each with its holes and its case. */
 export function risesOf(evidence: readonly Evidence[], print: PrintedMap): Rise[] {
   const rises = knownRises(evidence, print);
-  const news = evidence.filter((e): e is NewsEvidence => e.kind === "news" && e.wellId !== null && e.x !== null && e.event !== "shipments");
+  const news = evidence.filter((e): e is NewsEvidence => e.kind === "news" && e.wellId !== null && e.x !== null && e.event !== "shipments" && e.event !== "line");
   const lastNews = new Map<string, NewsEvidence>();
   for (const n of news) lastNews.set(n.wellId!, n);
   const records = evidence.filter((e): e is WellRecordEvidence => e.kind === "wellRecord");

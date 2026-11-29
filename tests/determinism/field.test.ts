@@ -93,4 +93,6 @@ describe("the field's golden run (M8)", () => {
 // and a "no word from you" notice in the event log; play identical, by strip-probe.
 // Re-pinned on purpose for M10a: a new campaign's field hauls at the going rate (the teams shared
 // with the Rush, the rate by distance, no 150-bbl cap). The ten-year run has no oil and is unchanged.
-const GOLDEN_FIELD_HASH = "05447bdabd4cc3";
+// Re-pinned on purpose for M10b: a purchaser lays a gathering line to this field (day 120, open day
+// 139, taken up day 455 as the field declines), and its wells run oil to it (with what each made, before sediment).
+const GOLDEN_FIELD_HASH = "0735b337e8f2ab";

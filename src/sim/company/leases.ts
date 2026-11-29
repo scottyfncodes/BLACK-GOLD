@@ -9,6 +9,7 @@
  * and the company's own wells that came in (news travels). Never the hidden geology.
  * Owners' temperament is keyed on the survey alone, in its own namespace. Imports no truth.
  */
+import { fig } from "../../content/economy1890";
 import { rngUnit, type Seed } from "../core/rng";
 import { MINUTES_PER_DAY, type GameTime } from "../core/time";
 import { JEFFERSON_1890, projectKm } from "../../content/geography/jefferson1890";
@@ -52,8 +53,21 @@ const BEAUMONT = (() => {
 })();
 
 /** Public news that moves prices: wells of ours that came in, and where. */
+const LINE_REACH_KM = fig("line.reachKm").value;
+const LINE_LEASE_PREMIUM = fig("line.leasePremium").value;
+
 export interface PublicNews {
   strikes: { x: number; y: number }[];
+  /** M10b: purchasers' gathering lines standing in the field (public): land within reach asks more. */
+  lines?: { x: number; y: number }[];
+}
+
+/** What land prices are made of, from public facts: every strike, the company's and other operators', and every standing line. */
+export function publicNews(o: { past: readonly { status: string; outcome?: string; x: number; y: number }[]; well: { status: string; outcome?: string; x: number; y: number } | null; rush: { wells: readonly { status: string; x: number; y: number }[] }; haul?: { lines?: readonly { x: number; y: number; takenUpAt: number | null }[] } | null }): PublicNews {
+  const wells = o.well ? [...o.past, o.well] : o.past;
+  const strikes = [...wells.filter((w) => w.status === "gusher" && w.outcome?.startsWith("OIL")).map((w) => ({ x: w.x, y: w.y })), ...o.rush.wells.filter((w) => w.status === "oil").map((w) => ({ x: w.x, y: w.y }))];
+  const lines = (o.haul?.lines ?? []).filter((l) => l.takenUpAt === null).map((l) => ({ x: l.x, y: l.y }));
+  return lines.length ? { strikes, lines } : { strikes };
 }
 
 export interface Terms {
@@ -89,6 +103,12 @@ export function askingTerms(survey: Survey, print: PrintedMap, news: PublicNews)
   if (strike !== undefined && strike < 3) {
     per *= 1 + 2 * (1 - strike / 3);
     reasons.push("oil has come in nearby");
+  }
+  // M10b: land a purchaser's line reaches asks more (a calibration: no period figure found).
+  const line = (news.lines ?? []).map((l) => Math.hypot(l.x - cx, l.y - cy)).sort((a, b) => a - b)[0];
+  if (line !== undefined && line <= LINE_REACH_KM + 0.5) {
+    per *= LINE_LEASE_PREMIUM;
+    reasons.push("a pipe line gathers nearby");
   }
   const asking = round5(survey.acres * per);
   return {

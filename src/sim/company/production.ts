@@ -64,8 +64,14 @@ export interface Producer {
   monthChokedBbl?: number;
   monthShortBbl?: number;
   monthHaulCents?: number;
+  /** M10b, this month so far: barrels run to a purchaser's line (before the sediment deduction), what the line charged (¢), and barrels deducted for sediment. */
+  monthLineBbl?: number;
+  monthLineCents?: number;
+  monthSedimentBbl?: number;
   /** Yesterday: what it could have made open (oil, bbl), and what hauling a barrel from it cost (¢). */
   lastPotentialBbl?: number;
+  /** Yesterday: oil it made (before any line's sediment deduction): what potential is compared with. */
+  lastMadeBbl?: number;
   lastRateCents?: number;
   /** Last month's account, kept apart: made, held back, sold, and the money. */
   lastMonth?: MonthAccount;
@@ -81,6 +87,10 @@ export interface MonthAccount {
   grossCents: number;
   haulCents: number;
   royaltyCents: number;
+  /** M10b: of what was sold, barrels run to a line, and what it charged and deducted (absent before M10b). */
+  lineBbl?: number;
+  lineCents?: number;
+  sedimentBbl?: number;
 }
 
 export interface ProductionBook {

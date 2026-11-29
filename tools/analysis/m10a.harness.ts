@@ -89,15 +89,16 @@ type Ops = { haul?: ReturnType<typeof newHaulState>; ledger: Parameters<typeof b
 const raw = (w: WorldState) => w.systems.operations as unknown as Ops;
 const cents = (w: WorldState, acct: string) => balance(raw(w).ledger, acct as never);
 
-function play(start: WorldState, offsets: boolean, strike: { x: number; y: number; depthFt: number }, oldRule: boolean, shutInDays = 0) {
+function play(start: WorldState, offsets: boolean, strike: { x: number; y: number; depthFt: number }, oldRule: boolean, shutInDays = 0, mode: "m10a" | "m10b" | "m10b-teams" = "m10b") {
   const w = structuredClone(start);
   if (oldRule) raw(w).haul = newHaulState({ bblPerWellDay: 150, centsPerBbl: 20, until: w.time + 100 * YEAR });
+  else if (mode === "m10a") raw(w).haul = { ...newHaulState(), noLines: true };
   const t0 = w.time;
   // The choking experiment: the strike shut in for its first days, then opened; same five years, nothing else differs.
   const struck = ops(w).production.producers[0]?.wellId;
   if (shutInDays && struck) { cmd(w, "prod.choke", { wellId: struck, open: 0 }); gameEngine.advance(w, w.time + shutInDays * DAY); cmd(w, "prod.choke", { wellId: struck, open: 1 }); }
   const drilled: { x: number; y: number }[] = [strike];
-  let n = 0, shortDays = 0, dearDays = 0, days = 0;
+  let n = 0, shortDays = 0, dearDays = 0, days = 0, lineOpenDay: number | null = null;
   let maxFactor = 1;
   while (w.time < t0 + 5 * YEAR) {
     const free = !ops(w).well || ["gusher", "dry"].includes(ops(w).well!.status);
@@ -108,8 +109,11 @@ function play(start: WorldState, offsets: boolean, strike: { x: number; y: numbe
       if (spots[0] && !rej(cmd(w, "rig.spud", spots[0]))) { drilled.push(spots[0]); n++; drillOut(w, strike.depthFt + 300); continue; }
     }
     const before = w.time;
+    // The always-by-the-teams player: every well sent by the teams, whatever line comes.
+    if (mode === "m10b-teams") for (const p of ops(w).production.producers) if (!raw(w).haul?.byTeams?.[p.wellId]) cmd(w, "prod.ship", { wellId: p.wellId, by: "teams" });
     gameEngine.advance(w, Math.min(t0 + 5 * YEAR, w.time + 10 * DAY));
     const h = raw(w).haul;
+    if (lineOpenDay === null && h?.lines?.some((l) => l.takenUpAt === null && w.time >= l.openAt && ops(w).production.producers.some((p) => Math.hypot(p.x - l.x, p.y - l.y) <= 1.5))) lineOpenDay = Math.round((w.time - t0) / DAY);
     if (h && !h.contract) { days += (w.time - before) / DAY; if (h.last.share < 1) shortDays += (w.time - before) / DAY; maxFactor = Math.max(maxFactor, h.last.factor); }
     const p = ops(w).production.producers;
     if (h && !h.contract && p.some((x) => (x.lastPotentialBbl ?? 0) > 0 && x.lastDayBbl === 0)) dearDays += (w.time - before) / DAY;
@@ -125,6 +129,9 @@ function play(start: WorldState, offsets: boolean, strike: { x: number; y: numbe
     cashCents: cents(w, "cash"), debtCents: -cents(w, "loan"),
     rivalsOnPool, coPoolDrawn: coDrawn, othersBbl: ops(w).rush.lastMonthOthersBbl,
     shortDays: Math.round(shortDays), dearDays: Math.round(dearDays), marketDays: Math.round(days), maxFactor: +maxFactor.toFixed(2),
+    lineCents: raw(w).ledger.entries.filter((e) => e.memo.startsWith("Pipe line charges")).reduce((a, e) => a + (e.lines.find((l) => l.account === "hauling")?.cents ?? 0), 0),
+    linesLaid: raw(w).haul?.lines?.length ?? 0, linesTakenUp: raw(w).haul?.lines?.filter((l) => l.takenUpAt !== null).length ?? 0, lineOpenDay,
+    rivalWells: ops(w).rush.wells.length, rivalOil: ops(w).rush.wells.filter((r) => r.status === "oil").length,
   };
 }
 
@@ -140,8 +147,14 @@ it("m10a", () => {
     if (rej(cmd(w, "rig.spud", site)) || drillOut(w, 2500) !== "oil") continue;
     const strike = { x: site.x, y: site.y, depthFt: Math.round(ops(w).well!.depthFt) };
     const out: Record<string, unknown> = { seed, railMiles: +(railKmM10(strike.x, strike.y) / KM_PER_MILE).toFixed(2) };
-    if (process.env.CHOKE) { out["passive:m10a"] = play(w, false, strike, false); out["passive:shutin180"] = play(w, false, strike, false, 180); }
-    else for (const offsets of [false, true]) for (const oldRule of [true, false]) out[`${offsets ? "offsets" : "passive"}:${oldRule ? "old" : "m10a"}`] = play(w, offsets, strike, oldRule);
+    if (process.env.CHOKE) { out["passive:m10a"] = play(w, false, strike, false, 0, "m10a"); out["passive:shutin180"] = play(w, false, strike, false, 180, "m10a"); }
+    else for (const offsets of [false, true]) {
+      const k = offsets ? "offsets" : "passive";
+      out[`${k}:old`] = play(w, offsets, strike, true);
+      out[`${k}:m10a`] = play(w, offsets, strike, false, 0, "m10a");
+      out[`${k}:m10b`] = play(w, offsets, strike, false, 0, "m10b");
+      out[`${k}:m10b-teams`] = play(w, offsets, strike, false, 0, "m10b-teams");
+    }
     if (OUT) appendFileSync(OUT, JSON.stringify(out) + "\n");
   }
 });

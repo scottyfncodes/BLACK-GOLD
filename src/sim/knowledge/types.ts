@@ -160,7 +160,7 @@ export interface AccountEvidence extends Base {
 export interface NewsEvidence extends Base {
   kind: "news";
   provenance: "hearsay";
-  event: "spud" | "oil" | "gas" | "dry" | "shipments";
+  event: "spud" | "oil" | "gas" | "dry" | "shipments" | "line";
   wellId: string | null;
   /** The well's name, as the town calls it ("the Gulf Coast Oil Co.'s No. 2"). */
   name: string | null;

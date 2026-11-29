@@ -40,7 +40,7 @@ test("hauling is quoted before leasing, and a producing well's account and valve
   await tapKm(page, at.x, at.y);
   // Before any money is committed: the road to the railroad, the rate, and what is left of a barrel.
   const quote = page.getByTestId("haul-quote");
-  await expect(quote).toContainText(/miles by road to the railroad; hauling about \d+¢ a barrel at today's rate/);
+  await expect(quote).toContainText(/miles by road to the railroad; the teams haul it for about \d+¢ a barrel at today's rate/);
   await expect(quote).toContainText(/after the royalty and hauling/);
   await page.getByTestId("lease-asking").click();
   expect(await rt(page, (g, p: { x: number; y: number }) => g.command("rig.spud", p), at)).toBeNull();
@@ -58,7 +58,8 @@ test("hauling is quoted before leasing, and a producing well's account and valve
   await page.keyboard.press("Escape");
   const account = page.getByTestId("well-account").first();
   await expect(account).toContainText(/producing \d+ bbl a day/);
-  await expect(account).toContainText(/hauling \d+¢ a barrel to the railhead/);
+  // By the teams, or (M10b) by a purchaser's line if one has come to the field by now.
+  await expect(account).toContainText(/hauling \d+¢ a barrel to the railhead|runs to .*'s line/);
   const month = page.getByTestId("month-account").first();
   await expect(month).toContainText("Sold at Beaumont");
   await expect(month).toContainText("Hauling");
@@ -73,4 +74,36 @@ test("hauling is quoted before leasing, and a producing well's account and valve
   await account.getByRole("radio", { name: "Open" }).click();
   await skipOnce(page);
   expect((await snap(page)).ops.production.producers[0]!.lastDayBbl).toBeGreaterThan(0);
+});
+
+test("a purchaser lays a gathering line to a producing field; its terms and the well's route are in the notes", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto("/");
+  await rt(page, (g, s: string) => g.newCampaign(s), SEED);
+  const hill = (await snap(page)).print.hills[0]!;
+  const at = { x: hill.x + 0.25, y: hill.y + 0.1 };
+  await tapKm(page, at.x, at.y);
+  // Before any line: the notes say none reaches here, and why one might come.
+  await expect(page.getByTestId("line-quote")).toContainText("No purchaser's line reaches here");
+  await page.getByTestId("lease-asking").click();
+  expect(await rt(page, (g, p: { x: number; y: number }) => g.command("rig.spud", p), at)).toBeNull();
+  expect(await rt(page, (g) => g.command("rig.auto", { on: true }))).toBeNull();
+  for (let i = 0; i < 60; i++) {
+    const w = (await snap(page)).ops.well!;
+    if (w.status === "gusher" || w.status === "dry") break;
+    if (w.status === "stuck") await rt(page, (g) => g.command("rig.fish", {}));
+    await skipOnce(page);
+  }
+  expect(await rt(page, (g) => g.command("prod.cap", null))).toBeNull();
+  await rt(page, (g) => g.dismissMilestone());
+  // The field's shipments draw a purchaser within months; skip until its line is open.
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < 10 && !(await page.getByTestId("line-status").filter({ hasText: "open;" }).count()); i++) await skipOnce(page);
+  await expect(page.getByTestId("line-status").first()).toContainText(/line, [\d.]+ miles to the railroad: open/);
+  const account = page.getByTestId("well-account").first();
+  await expect(account.getByRole("radio", { name: "By the line" })).toHaveAttribute("aria-checked", "true");
+  await expect(account).toContainText(/runs to .*'s line/);
+  await skipOnce(page);
+  await expect(page.getByTestId("month-account").first()).toContainText("Run to the line");
+  await expect(page.getByTestId("month-account").first()).toContainText("Line charges");
 });

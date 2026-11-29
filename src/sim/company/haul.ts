@@ -17,6 +17,7 @@
 import { fig } from "../../content/economy1890";
 import { JEFFERSON_1890, projectKm } from "../../content/geography/jefferson1890";
 import type { GameTime } from "../core/time";
+import type { GatheringLine } from "./purchaser";
 
 /** Road miles per straight-line mile (estimated: section-line roads round the prairie). */
 export const ROAD_FACTOR = fig("haul.roadFactor").value;
@@ -61,6 +62,17 @@ export interface HaulState {
   choke: Record<string, number>;
   /** The field as it stood yesterday, for the plate: team-days asked and to be had, and the rate's rise. */
   last: { needTeamDays: number; teams: number; share: number; factor: number };
+  /** M10b: purchasers' gathering lines, laid, being laid or taken up (absent in saves before M10b). */
+  lines?: GatheringLine[];
+  /** M10b: the company's wells it sends by the teams though a line could take their oil. */
+  byTeams?: Record<string, true>;
+  /** M10b: oil each well (anyone's) shipped this month, any way: what a purchaser judges a field by. */
+  monthShipped?: Record<string, number>;
+  /** M10b: a field a purchaser is watching, and how many month-ends it has kept shipping enough. */
+  candidate?: { x: number; y: number; months: number } | null;
+  nextLine?: number;
+  /** Analysis only (harnesses): no purchaser lays a line. Never set by the game. */
+  noLines?: boolean;
 }
 
 export const newHaulState = (contract: StandingContract | null = null): HaulState => ({
