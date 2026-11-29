@@ -61,6 +61,11 @@ export interface Well {
    * terms and the money set aside are the company's own business (it is a party), so they are here.
    */
   hired?: HiredRig | null;
+  /**
+   * Step 5: the hole is a venture's, drilled by the company's rig and crew under contract. It is
+   * not one of the company's wells: its outcome is the venture's, and is public as theirs.
+   */
+  client?: { rivalId: string; form: "footage" | "day" } | null;
   /** The rig is pulling this hole's casing until then. */
   pullingUntil?: number | null;
   /** Drive pipe going down, if any. */
@@ -163,7 +168,83 @@ export interface OperationsState {
   haul?: HaulState;
   /** PRIVATE: counterparties' own plans (sim/commercial). Never in the view. Absent until the first one. */
   commercial?: CommercialState;
+  /** Step 5: the company's rig put out for hire (absent until it first is). */
+  forHire?: ForHire | null;
+  /** Step 5: a venture's offer of work, waiting on the company's answer. */
+  offer?: ClientOffer | null;
+  /** Step 5: the company's rig on a venture's hole (kept, once done, until the next job). */
+  client?: ClientJob | null;
+  /** Step 5: the company's contract drilling, in sum (absent until the first job). */
+  contracting?: ContractingBook;
   next: number;
+}
+
+/** Step 5: the standing order that puts the company's rig out for hire. */
+export interface ForHire {
+  /** The terms the company works on. */
+  form: "footage" | "day";
+  since: number;
+  /**
+   * Contractors in the county when the order was given: the company's rig takes its place among
+   * the idle rigs after these, as a newcomer's rig would (no priority).
+   */
+  after: number;
+}
+
+/** Step 5: the person who speaks for a venture (public: who is asking). */
+export interface Principal {
+  name: string;
+  /** What he is, in Beaumont's words. */
+  calling: string;
+}
+
+/**
+ * Step 5: a venture's offer of work to the company's rig. Public to the company: who asks, where,
+ * on what terms, and how deep the venture's money takes the hole (never how much money it has).
+ */
+export interface ClientOffer {
+  id: string;
+  ventureId: string;
+  operator: string;
+  principal: Principal;
+  surveyId: string;
+  x: number;
+  y: number;
+  form: "footage" | "day";
+  limitFt: number | null;
+  limitDays: number | null;
+  madeAt: number;
+  /** The answer is wanted by then (one day): past it, the venture looks elsewhere. */
+  until: number;
+  /** When the venture began looking for a rig (it keeps its place in line if turned down). */
+  since: number;
+}
+
+/** Step 5: the company's rig on a venture's hole, and, once done, how it ended. */
+export interface ClientJob {
+  rivalId: string;
+  ventureId: string;
+  operator: string;
+  principal: Principal;
+  form: "footage" | "day";
+  limitFt: number | null;
+  limitDays: number | null;
+  hole: Well;
+  /** The company took its rig off the hole before it was done. */
+  withdrawn?: boolean;
+  /** The settlement, once done (cents). */
+  settled?: { owedCents: number; paidCents: number; shortCents: number; lost: boolean } | null;
+}
+
+/** Step 5: the company's contract drilling in sum (cents). */
+export interface ContractingBook {
+  jobs: number;
+  paidCents: number;
+  shortCents: number;
+  /** Holes lost by the foot (given up, or the rig taken off), which earn nothing. */
+  lost: number;
+  offers: number;
+  declined: number;
 }
 
 export const STARTING_CASH = 1500;
@@ -196,6 +277,15 @@ export interface OperationsView {
   haul: HaulState | null;
   /** Step 4: hiring a contractor's rig, as the company would be offered it. Null until a contractor has come to the county. */
   hire: HireView | null;
+  /** Step 5: the company's rig for hire, an offer waiting, the job it is on, and its contract drilling in sum. */
+  contracting: ContractingView;
+}
+
+export interface ContractingView {
+  forHire: ForHire | null;
+  offer: ClientOffer | null;
+  client: ClientJob | null;
+  book: ContractingBook | null;
 }
 
 /**
@@ -232,7 +322,7 @@ export function accruedCents(o: OperationsState): number {
 
 export function operationsOf(world: Readonly<WorldState>): OperationsView {
   const o = world.systems.operations as unknown as OperationsState;
-  return { cash: (cashCents(o.ledger) - accruedCents(o)) / 100, debt: debtCents(o.ledger) / 100, ledger: o.ledger, leases: o.leases, production: o.production, bank: o.bank, contract: o.contract, outcome: o.outcome, crew: o.crew, tools: o.tools, dayRate: dayRateCents(o.crew) / 100, oilPriceCents: oilPriceCents(world.time), well: o.well, past: o.past, rush: o.rush, haul: o.haul ?? null, hire: hireView(o) };
+  return { cash: (cashCents(o.ledger) - accruedCents(o)) / 100, debt: debtCents(o.ledger) / 100, ledger: o.ledger, leases: o.leases, production: o.production, bank: o.bank, contract: o.contract, outcome: o.outcome, crew: o.crew, tools: o.tools, dayRate: dayRateCents(o.crew) / 100, oilPriceCents: oilPriceCents(world.time), well: o.well, past: o.past, rush: o.rush, haul: o.haul ?? null, hire: hireView(o), contracting: { forHire: o.forHire ?? null, offer: o.offer ?? null, client: o.client ?? null, book: o.contracting ?? null } };
 }
 
 /** Samples are evidence like any other; they join the knowledge view. */

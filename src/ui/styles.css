@@ -1938,3 +1938,31 @@ table.book tr.nocash td {
   font-size: 12.5px;
   opacity: 0.8;
 }
+
+/* Step 5: an offer of work for the company's rig, and the rig for hire. */
+.offer-sheet h2 {
+  margin: 2px 0 0;
+}
+.offer-terms {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 14px 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--paper-edge);
+  border-bottom: 1px solid var(--paper-edge);
+}
+.offer-terms dt {
+  font-style: italic;
+  opacity: 0.8;
+}
+.offer-terms dd {
+  margin: 0;
+}
+/* On a venture's hole, its terms head the controls. */
+.rig-controls.rig-controls-client {
+  grid-template-areas: "panel panel" "feel feed" "row row" "speeds speeds";
+}
+.rig-controls-client .client-panel {
+  grid-area: panel;
+}

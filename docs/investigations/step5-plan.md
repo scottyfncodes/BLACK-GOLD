@@ -1,6 +1,6 @@
-# Step 5: the company sells drilling (plan and decisions)
+# Step 5: the company sells drilling (plan, decisions and record)
 
-> **Status: APPROVED (29 Nov 2026), decisions in §10.** Step 6 remains unapproved.
+> **Status: APPROVED (29 Nov 2026), decisions in §10; implemented, record §11–§12 (study results PROVISIONAL, D6).** Step 6 remains unapproved.
 > - **Starting point:** production `bcc45c5` (step 4 accepted, including the deviation in `step4-plan.md` §10.3: no rig can be summoned before any contractor has come to the county).
 > - **Frozen:** step 3 is the regression and economic baseline. Step 4's study findings (pace 73 against 35 ft a day, the larger Rush, churn, waiting) are preserved for later balancing and **not tuned** (decision of 29 Nov 2026).
 > - **Context:**
@@ -247,3 +247,137 @@ A hired hole is not a job of the company's rig.
 | The Rush, 95 strike worlds | 95/95 byte-identical to `step3-rush-27a2052` |
 | Step 4's hiring study (hired holes exercised heavily) | 95/95 worlds byte-identical to step 4's own run |
 | The model against the old rules | `tests/sim/rigs.test.ts`: every day of the field golden's five years, plus each job read from stored state |
+
+---
+
+## 12. Record: step 5 as built
+
+### 12.1 What was built ([CODE])
+**For hire** (`contract.forHire {form}`):
+- A standing order on the company's rig: by the foot (60¢) or by the day ($21), the market's rates. Off by default.
+- The rig takes its place among the county's idle rigs as a newcomer would: after the rigs present when the order was first given (`ForHire.after`), with no priority. With the order off, `nextRig` is exactly step 2's order.
+
+**Offers** (`contract.offer`, an interrupt):
+- A venture whose turn reaches the company's rig asks through a named principal (`rush/principals.ts`). This is a deterministic man of the operator's, with a period calling **[EST]**; types, not real people.
+- The offer states the survey, the company's terms, and how deep or how long the venture's money goes. The money itself stays private.
+- **D2:** the company has one day to answer (`contract.accept`, `contract.decline`).
+  - Turned down or lapsed, the venture keeps its place at the head of the line and is not offered to the company again.
+  - The venture keeps the money it was drawn with; no second draw.
+
+**The venture's hole:**
+- It is the company's rig's job (`Job` kind `client`; `client` slot). It is drilled by the company's crew and driller with the full engine, by hand or by the driller.
+- **D3:** the venture pays its derrick and its pipe, out of its own money.
+- **D5:** by the day it also pays its fishing, at once and while its money lasts, then gives the hole up.
+- By the foot, fishing and giving a stuck hole up are the company's calls and costs.
+- The venture's calls (pipe, the hole's cost, drilling on) are decided by its rule. The player may not give them.
+- The company may take its rig off (`contract.withdraw`): by the foot it earns nothing; by the day it is paid to date.
+
+**The end:**
+- The hole stops where the venture's money does: before feet it cannot pay for, or at the end of the last day it can.
+- Settlement uses step 3's `settlement()`: by the foot, the feet made, nothing if lost or left; by the day, every day. It is paid as far as the venture's money goes. Shortfall is recorded, with news.
+- The well is public as the venture's: its true outcome and depth, and oil flowing for the venture.
+
+**Knowledge (D4):** the crew's samples and the hole's account become the company's.
+
+**The books:** a new `contracting` account and category. `ContractingBook` holds jobs, paid, short, lost, offers and turned down.
+
+**The UI** (minimal, but each offer a transaction with a person):
+- the offer sheet: the principal by name and calling, for the operator, the terms, what he pays, what the company risks, and when an answer is wanted;
+- the notes' "Contract drilling" block (for hire, by the foot, by the day; the book);
+- at the rig: the venture's terms on top, no pipe button, "Take the rig off";
+- the settlement on the result card;
+- advice texts.
+
+### 12.2 Deviations from §1–§6
+1. **No new recovery path "put the rig out for hire".**
+   - §6's I7 row proposed one. Recovery paths decide when a company is finished (`review`).
+   - Adding one would have changed post-strike outcomes in the frozen m7 campaigns, and the lifeline is to stay unchanged.
+   - Offers are visible in the notes and the advice; the recovery logic is untouched.
+2. **A footage job is billed for no more feet than the venture's money covers.** The hole stops two feet short of that, because a tick can make a foot or two; any excess is not billed. As a result, a venture's money never falls short by the foot (§12.4).
+3. **Foreclosure fixed.** It now ends the hole the company's own rig is working (its own, or a venture's), never a hole a contractor's rig is drilling. This was step 4 behaviour (step5-plan §11). Tested in `hiring.test.ts`, which fails on the old behaviour.
+4. **Unchanged step 4 behaviour:** a hired hole still blocks the company's idle rig from the fixed contract and from being sold (one hole at a time); the lifeline is untouched by decision. Still unresolved.
+
+### 12.3 Defects found during the work (fixed before merge)
+1. **Engine messages read "the the X's No. 7".** Operators' names begin with "the". The hole carries the name without the article; the public record keeps it.
+2. **Rounding defect** (the step 3 class): a footage job was billed 35¢ past the venture's money, which raised a false "could not pay". Fixed by the exact stops.
+3. **Study harness defects** (not the game):
+   - The harness let advice lapse (as in step 4).
+   - It missed jobs that settled the same day the next offer came (469 of 667 recorded).
+
+   Both were fixed. The figures below are from the corrected run, where offers = jobs booked = jobs recorded = holes on the company's rig, in every profile.
+
+### 12.4 The contracting study (`tools/analysis/step5.harness.ts`): PROVISIONAL (D6)
+**Method:**
+- The 95 strike worlds, five years after the strike.
+- The company takes every recommendation of its driller, including giving a stuck hole up.
+- Profiles:
+  - **footage**, **day**: contract only;
+  - **mixed**: own offset and footage job in turn, declining offers on its own turn;
+  - **own**: drills its own offsets, the counterfactual. It is a stress profile, about 30 holes per world.
+- Margins are the contract pay less the company's crew time and the fishing it paid. The rig, the driller's wage and idle days are excluded.
+
+| | By the foot | By the day | Mixed (by the foot) |
+|---|---|---|---|
+| Jobs (per world, median) | 667 (5) | 771 (6) | 612 (5) |
+| Rig-days on venture holes / idle (median, of 1,825) | 86 / 1,739 | 135 / 1,690 | 81 / 1,650 (94 own) |
+| **Margin per job:** median (p10, p90) | +$241 (−$312, +$497) | +$174 (+$89, +$288) | +$269 (−$348, +$514) |
+| Margin, total per world | ≈ $1,040 | ≈ $1,450 | ≈ $960 |
+| **Operating losses** (jobs below cost) | 31% (−$54,412 in all) | 2.9% (−$1,420) | 31% |
+| **Lost holes** (earn nothing) | 30% (crew and fishing on them: $52,637) | none (the venture carries them) | 28% |
+| Withdrawn (the company could not pay its crew) | 27 | 21 | 0 |
+| **Unpaid receivables** | none | 230 jobs short (30%), $16,470 in all (about $72 a job) | none |
+| **Cash-flow exposure** (outlay before pay): median, p90, max | $240, $420, $1,584 | $240, $384, $648 | $252, $396, $780 |
+| Days to payment: median, p90 | 15, 23 | 21, 32 | 16, 23 |
+| Worth against the passive baseline (paired median) | +$419 | +$579 | −$1,972 |
+
+**Opportunity cost:**
+- Against the own-drilling counterfactual, contracting ends richer in 79–89 of 95 worlds (median +$18,000 to $20,000). This says the own profile is ruinous (a median worth of $1,919, about −$19,000 against passive), **not** that contracting is a strong business.
+- The honest measure is in rig-days: contracting occupies 86–135 of 1,825 days. With the rig idle about 93% of the time, it displaces almost none of the company's own drilling. Its value against doing nothing is about +$400 to +$600 over five years, beside the strike well's tens of thousands.
+
+**The Rush, against the frozen passive baseline (same worlds):**
+
+| | Passive (step 3) | By the foot | By the day | Mixed | Own |
+|---|---|---|---|---|---|
+| Contractors that came | 432 | 141 | 278 | 439 | 695 |
+| Departures / returns | 549 / 127 | 143 / 5 | 285 / 13 | 537 / 118 | 1,009 / 337 |
+| Rival wells (oil) | 1,636 (344) | 935 (170) | 1,358 (290) | 2,184 (373) | 2,954 (475) |
+| Wait for a rig (median days) | 38 | 34 | 37 | 38 | 44 |
+
+**Oil found by ventures' holes:**
+- **By the foot:** 14.4% of ventures' holes found oil on the company's rig, against 27.6% on NPC rigs in the same worlds.
+- **By the day:** 21.4% on the company's rig, 21.3% on NPC rigs.
+
+### 12.5 Findings (reported, not tuned)
+1. **Contract drilling is not yet a standalone business. It is demand-limited.**
+   - For hire for five years, the company's rig worked 5–6 jobs and stood idle about 93% of its days.
+   - The constraint is the Rush's demand, not the terms. This bears directly on the principle that contracting should become a standalone strategy (§10). It points to demand (step 6, eras, other fields), not to rates.
+2. **By the foot, the company's incentives cool the Rush.**
+   - The company bears a stuck hole's cost and its driller advises giving it up, so ventures' holes on its rig find oil half as often (14% against 28%).
+   - Early in a Rush the company's rig is often the only one in the county, so those early dry and lost holes cool the field's excitement. The result is fewer ventures, fewer rigs sent for (141 against 432) and 43% fewer rival wells.
+   - By the day, where the venture carries the risk and keeps fishing (D5), there is no such bias (21% against 21%), and the Rush is about 17% smaller.
+   - **[HYP]** The fidelity difference (company holes in full, NPC holes by the cheap resolver) contributes. A real contractor's incentive to give up a footage hole is also historically plausible. **Provisional.**
+3. **Day work is low-risk for the company, but clients pay short.**
+   - Only 2.9% of jobs lost money. But 30% of ventures could not pay in full, about $72 a job, because they spent their own money on pipe and fishing (D3, D5) before settling with the rig.
+   - Credit risk emerges from the venture's own spending, not from a rule.
+4. **Footage is a bet.** Seven jobs in ten pay well; three in ten are lost at a median cost of about $260. The p10 margin is −$312.
+5. **Cash-flow exposure is small per job but matters to a lean company.**
+   - Each job costs about $240 to $420 of crew time before it pays, two to three weeks later.
+   - 27 footage and 21 day jobs were abandoned because the company could not pay its crew. By the foot that earned nothing. This happened early after the strike, before oil money came in.
+6. **Pace (D6):** all margins and competitive effects above rest on company holes being made at about twice the county's reckoned pace. **Provisional.**
+
+### 12.6 Gates (nothing re-pinned)
+| Gate | Result |
+|---|---|
+| Unit tests, both goldens | All pass; ten-year and field goldens unchanged (the rig not for hire changes nothing) |
+| F5 / m7 | 765/765 and 960/960 byte-identical |
+| The Rush, 95 worlds | 95/95 byte-identical to `step3-rush-27a2052` |
+| Step 4's hiring study | 95/95 byte-identical |
+| New tests | `contracting.test.ts` (8): offers, no priority, the deadline and its lapse, turning down, footage and day settlement, conservation, D3/D4/D5, withdrawal, I5. The I4 allow-list also gains `contracting`, and `ventureCapital` is asserted private |
+| End to end | `contract.spec.ts` on iPhone 13 and desktop |
+| PLAYCRAFT | Not applicable to this flow: it plays from the opening, and offers come only months after a strike. The flow is covered by the e2e test and by screenshots reviewed on phone and desktop |
+
+### 12.7 Unresolved
+- Historical contract practice: who furnished the derrick and casing (D3 **[OPEN]**); payment terms and credit (ventures here pay at completion from their own money).
+- Which drilling pace is right (D6).
+- The hired-hole interlocks with the fixed contract and selling the rig (§12.2.4).
+- Whether a footage contractor's incentive to give holes up should differ by driller temperament (here the company takes every recommendation).

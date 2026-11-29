@@ -73,6 +73,8 @@ export interface RigContract {
   /** The venture's money for the hole, after its derrick. Null for a hole spudded before step 3 (paid in full). */
   capitalCents: number | null;
   startedAt: number;
+  /** Step 5: what the venture has paid out of that money on the hole so far, for pipe and (by the day) fishing (cents). */
+  spentCents?: number;
 }
 
 /**
@@ -87,4 +89,8 @@ export interface CommercialState {
   /** Step 3: the contract on each rival well being drilled, by well id. */
   contracts?: Record<string, RigContract>;  /** Step 4: each contractor's private notes of the holes it drilled, by contractor id. */
   notes?: Record<string, PrivateNote[]>;
+  /** Step 5: a venture's money, drawn when it first offers the company's rig its hole, kept if it is turned down (by venture id). */
+  ventureCapital?: Record<string, number>;
+  /** Step 5: ventures the company has turned down (they are not offered to it again). */
+  declined?: string[];
 }

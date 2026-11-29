@@ -1,3 +1,4 @@
+import { rigWell } from "./rigWell";
 import { useEffect, useRef } from "preact/hooks";
 import { formatDate, type GameRuntime, type Snapshot } from "../app/runtime";
 import { PIPE, type DrillerRecord } from "../sim";
@@ -14,7 +15,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** His recommendation and the two or three things the player can do about it. */
 export function AdviceCard({ runtime, snap, onOpenRig }: { runtime: GameRuntime; snap: Snapshot; onOpenRig?: () => void }) {
-  const p = snap.ops.crew.pending, w = snap.ops.well;
+  const p = snap.ops.crew.pending, w = rigWell(snap.ops);
   if (!p || !w || w.id !== p.wellId) return null;
   const pipe = PIPE[w.strings.length];
   const yes = p.kind === "case" ? `Set the ${pipe?.name ?? "pipe"}` : p.kind === "drive" ? `Drive the ${pipe?.name ?? "pipe"}` : p.kind === "setdrive" ? "Set it here" : p.kind === "fish" ? (w.collapse ? "Swaging job" : "Fishing job") : "Plug the hole";
@@ -43,7 +44,7 @@ export function AdviceCard({ runtime, snap, onOpenRig }: { runtime: GameRuntime;
 export function AdviceSheet({ runtime, snap, hidden, onOpenRig }: { runtime: GameRuntime; snap: Snapshot; hidden: boolean; onOpenRig: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const p = snap.ops.crew.pending;
-  const open = !hidden && !!p && snap.ops.well?.id === p.wellId;
+  const open = !hidden && !!p && rigWell(snap.ops)?.id === p.wellId;
   useEffect(() => {
     const d = ref.current;
     if (!d) return;

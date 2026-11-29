@@ -8,6 +8,8 @@ import { AdviceSheet, CrewSheet } from "./Crew";
 import { CampaignMenu } from "./CampaignMenu";
 import { FieldNotes } from "./FieldNotes";
 import { MapFigure, type HirePlan, type Tool } from "./MapFigure";
+import { rigWell } from "./rigWell";
+import { OfferSheet } from "./Contracting";
 import { RigView } from "./RigView";
 import { SectionFigure } from "./SectionFigure";
 import { nextStep } from "./advice";
@@ -37,7 +39,7 @@ const SPEEDS: { speed: Speed; label: string; title: string; key: string }[] = [
  * the line, the depth, and how many days of rig time the cash will pay for.
  */
 function RigLine({ runtime, snap, onOpenRig }: { runtime: GameRuntime; snap: Snapshot; onOpenRig: () => void }) {
-  const w = snap.ops.well;
+  const w = rigWell(snap.ops);
   const c = snap.ops.contract;
   if (c) return <p class="rigline" data-testid="rigline">The rig is out on contract until {formatDate(c.until)}.</p>;
   if (!w || w.status === "gusher" || w.status === "dry") return null;
@@ -118,7 +120,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
   const openRig = useCallback(() => setRigOpen(true), []);
   // Leaving the rig never leaves it standing: whoever was on the line, the driller takes over.
   const closeRig = useCallback(() => {
-    const w = runtime.snapshot().ops.well;
+    const w = rigWell(runtime.snapshot().ops);
     if (w && !w.hired && (w.status === "drilling" || w.status === "rigging") && !w.auto) {
       if (!runtime.command("rig.auto", { on: true })) runtime.notify(`The driller has the tools while you are away. Rig time runs at $${rate(runtime.snapshot().ops.dayRate)} a day.`);
     }
@@ -153,7 +155,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
   const sections = snap.knowledge.interp.sections;
   const line = selection?.kind === "section" ? sections.find((s) => s.id === selection.id) : sections[sections.length - 1];
 
-  const showRig = rigOpen && !!snap.ops.well;
+  const showRig = rigOpen && !!rigWell(snap.ops);
 
   // On a phone the notes are below the map: the map carries the next step, or names the selection
   // and leads down to it. (Hidden by CSS where the notes stand beside the map.)
@@ -218,6 +220,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
     </div>
     {showRig && <RigView runtime={runtime} snap={snap} onClose={closeRig} />}
     <AdviceSheet runtime={runtime} snap={snap} hidden={showRig || booksOpen || crewOpen || menuOpen} onOpenRig={openRig} />
+    <OfferSheet runtime={runtime} snap={snap} hidden={booksOpen || crewOpen || menuOpen} onOpenRig={openRig} />
     <FirstOil runtime={runtime} snap={snap} />
     <CampaignOver runtime={runtime} snap={snap} />
     </>

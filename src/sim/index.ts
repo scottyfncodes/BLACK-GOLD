@@ -34,7 +34,7 @@ export { LINE, lineAllInCents, lineCentsPerBbl, lineFor, lineOpen, tariffCents, 
 export { baseRateCents, HAUL, haulQuote, OLD_TERMS, railPoint, roadMiles, worthHauling, type HaulState, type StandingContract } from "./company/haul";
 export { activeLease, askingTerms, publicNews, ROYALTY, TERM_DAYS, LOWER_OFFER, type Lease, type LeaseBook, type Terms, type PublicNews } from "./company/leases";
 export { cashCents, debtCents, type Ledger, type Entry, type Category, type Account } from "./company/ledger";
-export { operationsOf, COSTS, RIG_VALUE, STARTING_CASH, type CampaignOutcome, type Contract, type OperationsView, type Well, type WellStatus, type Operation } from "./operations";
+export { operationsOf, COSTS, RIG_VALUE, STARTING_CASH, type CampaignOutcome, type ClientJob, type ClientOffer, type Contract, type ContractingView, type ForHire, type OperationsView, type Principal, type Well, type WellStatus, type Operation } from "./operations";
 export { ADVICE_LAPSE_MINUTES, FEED_RATE, SWEET_FT, MAX_DEPTH_FT, TICK_MINUTES, IDLE_WARN_TICKS, LOW_FUNDS_DAYS, LEAK_FT, contactFor, positionOf } from "./systems/rig";
 
 /** Every system in the shipping game, in a fixed order (order is part of determinism). */

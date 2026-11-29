@@ -22,6 +22,14 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   const w = ops.well;
   const find = <K extends RecoveryPath["kind"]>(kind: K) => paths.find((p): p is Extract<RecoveryPath, { kind: K }> => p.kind === kind);
 
+  // Step 5: an offer waiting on the company's answer, and the company's rig on a venture's hole.
+  const offer = ops.contracting.offer;
+  if (offer) return `${offer.principal.name} is asking for the company's rig, for ${offer.operator}'s well. He wants an answer by ${formatDate(offer.until)}.`;
+  const job = ops.contracting.client;
+  if (job && (job.hole.status === "rigging" || job.hole.status === "drilling" || job.hole.status === "stuck")) {
+    const terms = job.form === "footage" ? `by the foot, as deep as ${(job.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, for as long as ${job.limitDays} days`;
+    return `The company's rig is drilling ${job.operator}'s well for ${job.principal.name}, ${terms}. Go to the rig to work the line, or take the rig off the job.`;
+  }
   // Step 4: a contractor's rig on the company's hole: its driller, its terms.
   const hired = w?.hired ? ops.rush.contractors?.find((c) => c.id === w.hired!.contractor) : undefined;
   const man = hired?.driller ?? ops.crew.driller;

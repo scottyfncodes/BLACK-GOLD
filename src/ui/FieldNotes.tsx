@@ -5,6 +5,8 @@ import { haulQuote, worthHauling, activeLease, askingTerms, publicNews, lineAllI
 import { GroundReading, HoleAccount, RiseCase, riseOf } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
+import { rigWell } from "./rigWell";
+import { ContractingBlock } from "./Contracting";
 import { useState } from "preact/hooks";
 import type { HirePlan } from "./MapFigure";
 
@@ -357,12 +359,14 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
   const task = k.task;
   const act = (type: string, payload: Record<string, string>) => () => runtime.command(type, payload);
 
-  const well = snap.ops.well;
+  // The hole the rig is on: the company's own, or (step 5) a venture's under contract.
+  const well = rigWell(snap.ops);
   const drilling = !!well && well.status !== "gusher" && well.status !== "dry";
+  const forClient = well?.client ? snap.ops.contracting.client : null;
   const wellLine = well ? (
     <div class="well-line">
       <p>
-        <b>{well.name}</b> {wellWords(well)}
+        <b>{well.name}</b> {wellWords(well)}{forClient ? <> · <i>drilled for {forClient.principal.name}</i></> : null}
       </p>
       <button type="button" class="button button-primary" data-testid="to-rig" onClick={onOpenRig}>Go to the rig</button>
     </div>
@@ -518,6 +522,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
         </div>
       </div>
       {busy}
+      <ContractingBlock runtime={runtime} snap={snap} />
       <FieldNews snap={snap} />
       <LogsBlock runtime={runtime} snap={snap} />
       <p class="empty">Print is the county survey anyone can buy. Red is the company's own hand. Blank paper means unknown, not empty.</p>
