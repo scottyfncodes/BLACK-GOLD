@@ -5,6 +5,7 @@ import { drawScene, SceneState } from "../render/rig/scene";
 import { CasingSheet } from "./Casing";
 import { AdviceCard } from "./Crew";
 import { RigAudio } from "./rigAudio";
+import { rigWell } from "./rigWell";
 import { accountFor, HoleAccount } from "./Ground";
 
 interface Props {
@@ -32,10 +33,11 @@ function goingWord(d: DriveJob): string {
   return d.pounding ? "Pounding past refusal." : "Going down hard.";
 }
 
+const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const feet = (ft: number) => (ft < 1 ? `${Math.max(1, Math.round(ft * 12))} in` : `${ft.toFixed(1)} ft`);
 
 export function RigView({ runtime, snap, onClose }: Props) {
-  const well = snap.ops.well;
+  const well = rigWell(snap.ops);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const trace = useRef<HTMLCanvasElement>(null);
@@ -62,7 +64,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       anim += dt;
-      const s = latest.current, w = s.ops.well;
+      const s = latest.current, w = rigWell(s.ops);
       if (!w) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = el.clientWidth, ch = el.clientHeight;
@@ -114,7 +116,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
   const act = (type: string, payload: Record<string, unknown> = {}) => () => { audio.current.start(); runtime.command(type, payload as never); };
   const feed = (on: boolean) => {
     audio.current.start();
-    const w = latest.current.ops.well;
+    const w = rigWell(latest.current.ops);
     if (on && latest.current.speed === "paused" && w?.status === "drilling") runtime.setSpeed("1x");
     if (w) runtime.command("rig.feed", { on });
   };
@@ -125,13 +127,13 @@ export function RigView({ runtime, snap, onClose }: Props) {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === "Escape") { onClose(); return; }
       // Step 4: a hired rig's crew works the tools; only the pipe is the company's to order.
-      if (latest.current.ops.well?.hired) { if (e.key === "c") act("rig.case")(); return; }
+      if (rigWell(latest.current.ops)?.hired) { if (e.key === "c") act("rig.case")(); return; }
       if (e.key === " " && !e.repeat) { e.preventDefault(); feed(true); }
       if (e.key === " ") e.preventDefault();
       if (e.key === "b") act("rig.bail")();
       if (e.key === "d") act("rig.dress")();
       if (e.key === "c") act("rig.case")();
-      const w = latest.current.ops.well;
+      const w = rigWell(latest.current.ops);
       if (!w) return;
       if (e.key === "a") act("rig.auto", { on: !w.auto })();
       if (e.key === "Escape") onClose();
@@ -175,6 +177,11 @@ export function RigView({ runtime, snap, onClose }: Props) {
   const man = hiredFrom?.driller ?? snap.ops.crew.driller;
   const byFoot = hired?.form === "footage";
   const daysOn = Math.max(1, Math.ceil((snap.time - well.spudAt) / 1440));
+  // Step 5: the company's rig and crew on a venture's hole: its terms, and who decides what.
+  const job = well.client ? snap.ops.contracting.client : null;
+  const jobDays = job ? Math.min(daysOn, job.limitDays ?? daysOn) : 0;
+  const jobTerms = !job ? "" : job.form === "footage" ? `by the foot, as deep as ${(job.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, ${jobDays} of as many as ${job.limitDays} days`;
+  const jobStuckByDay = !!job && job.form === "day" && well.status === "stuck";
   const terms = !hired ? "" : byFoot ? `by the foot, paid to ${(hired.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, ${Math.min(daysOn, hired.limitDays ?? daysOn)} of ${hired.limitDays} days`;
 
   return (
@@ -187,7 +194,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
         <button type="button" class="rig-back" onClick={onClose}>← Map</button>
         <div class="rig-title">
           <h2>{well.name}</h2>
-          <p data-testid="rig-status" class={idle ? "red" : ""}>{done ? well.outcome : advice ? `${man.name} has a recommendation.` : collapse && !busy ? `The ${PIPE[well.strings[well.strings.length - 1]?.size ?? 0]!.name} has collapsed at about ${collapse.atFt} ft.` : drive && !busy ? (drive.refused && !drive.pounding ? "The pipe has about stopped. Set it here, or drive on." : `The maul is on the ${PIPE[drive.size]!.name} drive pipe.`) : busy ? `${busy}…${well.status === "rigging" && well.auto ? " The driller will start when it is up." : ""}` : well.status === "stuck" ? (byFoot ? `The tools are stuck. ${man.name} decides what is done: by the foot, it is the contractor's hole to save or lose.` : "The tools are stuck.") : hired ? `${man.name} is running ${hiredFrom?.name ?? "the contractor"}'s tools, ${terms}.` : well.auto ? "The driller is running the tools." : idle ? `Nobody is working the line. Rig time runs on at $${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate} a day.` : "Hold Feed to let out line and keep the needle in the band, or let the driller work."}</p>
+          <p data-testid="rig-status" class={idle ? "red" : ""}>{done ? well.outcome : advice ? `${man.name} has a recommendation.` : collapse && !busy ? `The ${PIPE[well.strings[well.strings.length - 1]?.size ?? 0]!.name} has collapsed at about ${collapse.atFt} ft.` : drive && !busy ? (drive.refused && !drive.pounding ? "The pipe has about stopped. Set it here, or drive on." : `The maul is on the ${PIPE[drive.size]!.name} drive pipe.`) : busy ? `${busy}…${well.status === "rigging" && well.auto ? " The driller will start when it is up." : ""}` : well.status === "stuck" ? (byFoot ? `The tools are stuck. ${man.name} decides what is done: by the foot, it is the contractor's hole to save or lose.` : "The tools are stuck.") : hired ? `${man.name} is running ${hiredFrom?.name ?? "the contractor"}'s tools, ${terms}.` : job && well.auto ? `${man.name} is making hole for ${job.operator}, ${jobTerms}.` : well.auto ? "The driller is running the tools." : idle ? `Nobody is working the line. Rig time runs on at $${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate} a day.` : "Hold Feed to let out line and keep the needle in the band, or let the driller work."}</p>
         </div>
         <button type="button" class="rig-back" aria-pressed={muted} onClick={() => { setMuted(!muted); audio.current.setMuted(!muted); }}>{muted ? "Sound off" : "Sound on"}</button>
       </header>
@@ -211,8 +218,13 @@ export function RigView({ runtime, snap, onClose }: Props) {
       )}
 
       {!done && !advice && (
-        <footer class="rig-controls">
-          {well.status === "stuck" && !well.busy && byFoot ? (
+        <footer class={`rig-controls${job && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-client" : ""}`}>
+          {jobStuckByDay && !well.busy ? (
+            <div class="rig-row" data-testid="client-stuck">
+              <p class="meta rig-lost">By the day, {cap1(job!.operator)} decides: it pays for fishing while its money lasts, and gives the hole up when it cannot.</p>
+              <button type="button" class="button" data-testid="client-withdraw" onClick={act("contract.withdraw")}>Take the rig off<small>paid to today</small></button>
+            </div>
+          ) : well.status === "stuck" && !well.busy && byFoot ? (
             <div class="rig-row" data-testid="hired-stuck">
               <p class="meta rig-lost">{man.name} will fish while he judges the hole worth it, at the contractor's cost, or give it up as lost. The company pays nothing for a lost hole.</p>
             </div>
@@ -240,9 +252,10 @@ export function RigView({ runtime, snap, onClose }: Props) {
                 <p class={`drive-word${drive.refused && !drive.pounding ? " red" : ""}`}>{goingWord(drive)} <span class="meta">Last two hours: {feet(going(drive).lately)}.</span></p>
               </div>
               <div class="rig-row">
+                {job ? <p class="meta">The pipe is {cap1(job.operator)}'s: where it is set is its call.</p> : <>
                 <button type="button" class="button button-primary" data-testid="set-drive" onClick={act("rig.setDrive")}>Set it here<small>{wholeFeet(drive.shoeFt)} ft</small></button>
                 <button type="button" class="button" data-testid="drive-on" disabled={!drive.refused || drive.pounding} onClick={act("rig.driveOn")}>Drive on<small>{drive.pounding ? "pounding" : "past refusal"}</small></button>
-                <button type="button" class="button" onClick={act("rig.abandon")}>Abandon<small>the hole</small></button>
+                <button type="button" class="button" onClick={act("rig.abandon")}>Abandon<small>the hole</small></button></>}
                 {!hired && <button type="button" class="button" data-testid="driller" aria-pressed={well.auto} onClick={act("rig.auto", { on: !well.auto })}>{well.auto ? "Take the controls" : "Let the driller"}<small>A</small></button>}
               </div>
               <div class="rig-speeds" role="radiogroup" aria-label="Rig speed">
@@ -273,6 +286,12 @@ export function RigView({ runtime, snap, onClose }: Props) {
             </>
           ) : (
             <>
+              {job && (
+                <div class="hired-panel client-panel" data-testid="client-panel">
+                  <p><b>{cap1(job.operator)}'s well</b>, for {job.principal.name} · {jobTerms}</p>
+                  <p class="meta">The company's crew and {man.name} work the line. {cap1(job.operator)} orders and pays for the pipe{job.form === "day" ? ", and its fishing" : ""}.{job.form === "footage" ? " By the foot, a lost hole earns the company nothing." : ""}</p>
+                </div>
+              )}
               <div class="feel" aria-live="polite">
                 <div class="dial" aria-hidden="true"><div class="band" /><div class="needle" style={{ transform: `rotate(${needle * 70}deg)` }} /></div>
                 <div class="feel-text"><b class={slack < 0 || slack > SWEET_FT ? "red" : ""}>{well.status === "drilling" && !busy ? lineWord : busy ?? "Waiting"}</b><canvas ref={trace} class="trace" aria-hidden="true" /></div>
@@ -297,9 +316,13 @@ export function RigView({ runtime, snap, onClose }: Props) {
               <div class="rig-row">
                 <button type="button" class="button" disabled={!!busy || well.status !== "drilling"} onClick={act("rig.bail")}>Bail<small>B · sample</small></button>
                 <button type="button" class="button" disabled={!!busy || well.status !== "drilling"} onClick={act("rig.dress")}>Dress bit<small>D</small></button>
-                <button type="button" class="button" disabled={!!busy || well.status !== "drilling" || !canCase} onClick={act("rig.case")}>{nextPipe ? `Set ${nextPipe.name}` : "No pipe left"}<small>{nextPipe ? `$${caseCost}` : "open hole"}</small></button>
+                {job ? (
+                  <button type="button" class="button" data-testid="client-withdraw" onClick={act("contract.withdraw")}>Take the rig off<small>{job.form === "footage" ? "earns nothing" : "paid to today"}</small></button>
+                ) : (
+                  <button type="button" class="button" disabled={!!busy || well.status !== "drilling" || !canCase} onClick={act("rig.case")}>{nextPipe ? `Set ${nextPipe.name}` : "No pipe left"}<small>{nextPipe ? `$${caseCost}` : "open hole"}</small></button>
+                )}
                 <button type="button" class={`button ${idle ? "button-primary" : ""}`} data-testid="driller" aria-pressed={well.auto} disabled={well.status !== "drilling" && well.status !== "rigging"} onClick={act("rig.auto", { on: !well.auto })}>{well.auto ? (well.status === "rigging" ? "Driller ready" : "Take the controls") : "Let the driller"}<small>{well.status === "rigging" && well.auto ? "when it's up" : "A"}</small></button>
-                {sandBack && nextPipe && well.status === "drilling" && (
+                {!job && sandBack && nextPipe && well.status === "drilling" && (
                   <button type="button" class="button rig-row-span" data-testid="drive-start" disabled={!!busy} onClick={startDrive}>Drive the {nextPipe.name} instead<small>about ${driveCost}{head ? "" : `, with a drive head ($${DRIVE.headCents / 100})`}</small></button>
                 )}
               </div>
@@ -318,8 +341,11 @@ export function RigView({ runtime, snap, onClose }: Props) {
           <p class="result-word">{well.status === "gusher" ? (well.outcome?.startsWith("GAS") ? "Gas." : "Oil.") : "Dry hole."}</p>
           <p>{well.outcome}</p>
           <p class="result-meta">{wholeFeet(well.depthFt)} ft in {days} days · ${Math.floor(snap.ops.cash)} left</p>
+          {job?.settled && (
+            <p class="result-meta" data-testid="client-settled">{cap1(job.operator)}'s well. {job.settled.owedCents === 0 ? "By the foot, a hole not finished earns the company nothing." : `${cap1(job.operator)} owed the company $${(job.settled.owedCents / 100).toFixed(2)}${job.settled.shortCents > 0 ? ` and could pay only $${(job.settled.paidCents / 100).toFixed(2)}` : ", paid in full"}.`} {well.status === "gusher" && well.outcome?.startsWith("OIL") ? "The oil is theirs." : ""}</p>
+          )}
           {account && !(well.status === "gusher" && well.outcome?.startsWith("OIL")) && <HoleAccount account={account} />}
-          {well.status === "gusher" && well.outcome?.startsWith("OIL") && !capped && (() => {
+          {!job && well.status === "gusher" && well.outcome?.startsWith("OIL") && !capped && (() => {
             const c = snap.ops.haul?.contract;
             const haul = c ? `up to ${c.bblPerWellDay} bbl a day at ${c.centsPerBbl}¢, under contract` : `hauled about ${Math.round(haulQuote(well.x, well.y, snap.ops.haul).cents)}¢ a barrel by the field's teams`;
             return (
@@ -341,11 +367,11 @@ export function RigView({ runtime, snap, onClose }: Props) {
           {well.pullingUntil ? <p class="result-meta">The crew is pulling the casing; back {formatDate(well.pullingUntil)}.</p> : null}
           {capped && <p class="result-meta" data-testid="capped">Capped. Teamsters haul the oil to Beaumont; it is sold at the month's end.</p>}
           {well.status === "gusher" && well.outcome?.startsWith("GAS") && <p class="result-meta">Gas has no buyer in 1890. Look for oil below or nearby.</p>}
-          <button type="button" class={`button ${capped || well.status !== "gusher" || !well.outcome?.startsWith("OIL") ? "button-primary" : ""}`} onClick={onClose}>Back to the map</button>
+          <button type="button" class={`button ${job || capped || well.status !== "gusher" || !well.outcome?.startsWith("OIL") ? "button-primary" : ""}`} onClick={onClose}>Back to the map</button>
         </div>
       )}
       <CasingSheet well={well} open={casingOpen} onClose={() => setCasingOpen(false)} driveHead={head}
-        drive={!done && well.status === "drilling" && !busy && !drive && !!nextPipe ? { pipe: nextPipe.name, cost: driveCost, start: () => { startDrive(); setCasingOpen(false); } } : null} />
+        drive={!job && !done && well.status === "drilling" && !busy && !drive && !!nextPipe ? { pipe: nextPipe.name, cost: driveCost, start: () => { startDrive(); setCasingOpen(false); } } : null} />
     </div>
   );
 }
