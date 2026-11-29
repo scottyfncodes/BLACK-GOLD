@@ -4,7 +4,8 @@
 > - Documentation only. M10 is closed and M11 is on hold.
 > - Every gameplay system, parameter, geology version and golden hash is frozen until this review and the Origins discussion are complete.
 > - Nothing below is settled unless it is listed as decided. Every proposal here is a hypothesis.
-> - **Next:** the Origins discussion (§9), before the economic model is resolved.
+> - **Next:** the Origins discussion (§12), before the economic model is resolved.
+> - The Origins discussion is under way in `ORIGINS.md` (PROPOSED / UNDER REVIEW), with its first investigation in `investigations/contract-market.md`.
 
 ---
 
