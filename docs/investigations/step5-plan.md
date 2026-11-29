@@ -212,3 +212,38 @@ No tuning to manufacture a favourable result.
 **Gates:**
 - Stop and report if a baseline protection fails.
 - Goldens are not regenerated, and assertions are not weakened, to accommodate unintended behavioural change.
+
+---
+
+## 11. Record: the rig-and-job foundation (D7)
+**What it is ([CODE] `src/sim/company/rigs.ts`):**
+- the `Job` type (idle, own hole, pulling casing, the fixed contract) and `CompanyRig`;
+- the questions the engine asks of the rig and of the company's holes:
+  - `rigJob`, `companyRigs`;
+  - `activeHole` (the company's hole in progress, on its own rig or a hired one), `pulling`;
+  - `latestHole`, `companyHoles`, `holesBegun`;
+  - `beginHole` (the one way a hole becomes the company's hole in progress).
+
+Every place in `systems/rig.ts` that asked these questions by reading the stored fields now asks the model, with the same checks, in the same order, with the same messages. After the change, nothing in the engine reads the hole slot directly.
+
+**Stored state is unchanged.** The model is read from `bank.rigOwned`, `contract`, `well` and `well.pullingUntil`, so saves, goldens and play are byte-identical. M11 can change what is stored behind these functions rather than every caller.
+
+**Kept apart, as in the world:**
+- the rig's **job** (what the company's own rig and crew are doing);
+- the company's **hole in progress** (on its own rig or a contractor's).
+
+A hired hole is not a job of the company's rig.
+
+**Step 4 behaviours the model makes visible (preserved exactly here; to be decided in step 5):**
+1. A hired hole blocks the company's idle rig from the fixed contract ("The rig is busy on the company's own well"), from being sold ("The rig is at work on …"), and from a new hole of its own (one hole at a time).
+2. Foreclosure "seizes the rig" and abandons the company's hole in progress **even when a contractor's rig is drilling it**. The company's deposit is then settled as for a dry hole.
+
+**Gates (all passed before merging; nothing re-pinned):**
+| Gate | Result |
+|---|---|
+| Unit tests, including both goldens | 334 pass; ten-year `0ec7ccad790c9c` and field `0504016051e85f` unchanged |
+| F5: m7, campaigns without oil | 765/765 byte-identical to `first-hour-1bf9d90` |
+| m7, all campaigns | 960/960 byte-identical to `step3-first-hour-27a2052` |
+| The Rush, 95 strike worlds | 95/95 byte-identical to `step3-rush-27a2052` |
+| Step 4's hiring study (hired holes exercised heavily) | 95/95 worlds byte-identical to step 4's own run |
+| The model against the old rules | `tests/sim/rigs.test.ts`: every day of the field golden's five years, plus each job read from stored state |

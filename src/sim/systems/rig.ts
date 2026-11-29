@@ -40,6 +40,7 @@ import { assess, noFootage, type Advice, type Observations } from "../company/ju
 import { MAX_NOTES, type DeclineMemo, type DrillerNote, type Recommendation } from "../company/crew";
 import { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, PIPE, pullDays, SALVAGE, salvageFraction, stringCostCents, waterCut, type DriveJob } from "../company/casing";
 import { seatSeals } from "../hidden/casing";
+import { activeHole, beginHole, companyHoles, holesBegun, latestHole, pulling, rigJob } from "../company/rigs";
 import { collapseSeverity, openRunning, runningAt } from "../hidden/quicksand";
 import { SURVEYS as ALL_SURVEYS } from "../../content/geography/surveys";
 
@@ -520,7 +521,7 @@ function stillDeclined(m: DeclineMemo | undefined, now: DeclineMemo, kind: Advic
 
 function decline(ctx: Ctx, r: Recommendation): void {
   const st = S(ctx);
-  const w = st.well;
+  const w = latestHole(st);
   st.crew.pending = null;
   if (w) st.crew.declined[r.kind] = circumstances(st, w, ctx.now);
   if (w && w.id === r.wellId) (w.unheeded ??= {})[r.kind] = (w.unheeded[r.kind] ?? 0) + 1;
@@ -710,7 +711,7 @@ function openWaterSands(ctx: Ctx, w: Well, payFt: number): number {
 
 /** What the company can reckon pulling this hole's casing would cost and fetch: from what it has seen. */
 function pullReckoning(st: OperationsState): { wellId: string; costCents: number; valueCents: number } | null {
-  const w = st.well;
+  const w = latestHole(st);
   if (!w || (w.status !== "dry" && w.status !== "gusher") || w.pullingUntil) return null;
   if (st.production.producers.some((p) => p.wellId === w.id)) return null;
   const left = w.strings.filter((s) => !s.pulled);
@@ -900,8 +901,8 @@ function contractDue(ctx: Ctx): void {
 /** The company's position, for recovery and advice. Public information only. */
 export function positionOf(st: OperationsState, seed: string, now: number): Position {
   const debt = debtCents(st.ledger);
-  const w = st.well;
-  const active = !!w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck");
+  const w = latestHole(st);
+  const active = !!activeHole(st);
   return {
     cashCents: available(st),
     creditRoomCents: Math.max(0, creditLimitCents(st.bank, st.production, oilPriceCents(now)) - debt),
@@ -910,7 +911,7 @@ export function positionOf(st: OperationsState, seed: string, now: number): Posi
     producers: st.production.producers.length,
     wellActive: active,
     uncappedOil: !!w && w.status === "gusher" && !!w.outcome?.startsWith("OIL") && !st.production.producers.some((p) => p.wellId === w.id),
-    contractUntil: st.contract?.until ?? null,
+    contractUntil: (() => { const j = rigJob(st); return j.kind === "contract" ? j.until : null; })(),
     heldLeases: st.leases.leases.filter((l) => l.status === "active" && l.expiresAt > now).map((l) => l.surveyId),
     pull: pullReckoning(st),
     cheapestLease: () => {
@@ -983,8 +984,8 @@ function disposeOfRig(st: OperationsState, t: number, category: "bank" | "equipm
 /** The bank takes the rig and sells it. The company keeps its land and wells; the way back stays open. */
 function foreclose(ctx: Ctx): void {
   const st = S(ctx);
-  const w = st.well;
-  if (w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck")) {
+  const w = activeHole(st);
+  if (w) {
     flushRigTime(ctx, ctx.now);
     finish(ctx, w, "dry", `The bank has seized the rig. The ${w.name} is abandoned at ${Math.round(w.depthFt)} ft.`);
   }
@@ -1308,7 +1309,7 @@ function rushDay(ctx: Ctx): void {
   const fresh = OPERATORS.filter((o) => !r.operators.includes(o));
   const operator = r.operators.length === 0 || (fresh.length > 0 && ctx.random("rush:who") < RUSH.newcomer) ? fresh[Math.floor(ctx.random("rush:new") * fresh.length)]! : r.operators[Math.floor(ctx.random("rush:old") * r.operators.length)]!;
   const companyLeased = st.leases.leases.filter((l) => l.status === "active" && l.expiresAt > now).map((l) => l.surveyId);
-  const wells = [...st.past, ...(st.well ? [st.well] : []), ...r.wells, ...(r.waiting ?? [])];
+  const wells = [...companyHoles(st), ...r.wells, ...(r.waiting ?? [])];
   const site = chooseSite({ wells: pw, allWells: wells, print: printedMap(ctx.seed), companyLeased, rivalLeases: r.leases, operator }, () => ctx.random("rush:site"));
   if (!site) return;
   if (!r.operators.includes(operator)) r.operators.push(operator);
@@ -1359,7 +1360,7 @@ function hireIdleRigs(ctx: Ctx): void {
     const v = r.waiting.shift()!;
     if (!v.company) { spudRival(ctx, v, rig); continue; }
     // Step 4: the company's turn. It needs a derrick and its deposit in hand now, and no hole going.
-    const busy = st.well && st.well.status !== "gusher" && st.well.status !== "dry";
+    const busy = !!activeHole(st);
     const survey = surveyById(v.surveyId);
     if (busy || !survey || !activeLease(st.leases, v.surveyId, ctx.now) || available(st) < dollarsToCents(COSTS.rigUp) + v.company.depositCents) {
       notice(ctx, `${cap1(rig.name)}'s rig came free for the company's turn, but ${busy ? "a well is going" : !survey || !activeLease(st.leases, v.surveyId, ctx.now) ? "the lease is gone" : "the company has not the money for the derrick and the deposit"}: the place in line is given up.`);
@@ -1472,13 +1473,13 @@ function noHands(w: Well): void {
 /** Step 4: where a hired well would go (the same rules as staking the company's own). */
 function hireSite(ctx: Ctx, p: { x?: unknown; y?: unknown }): Survey {
   const st = S(ctx);
-  if (st.well && st.well.status !== "gusher" && st.well.status !== "dry") throw new CommandRejected("You already have a well going.");
+  if (activeHole(st)) throw new CommandRejected("You already have a well going.");
   if (!(st.rush.contractors ?? []).length) throw new CommandRejected("No drilling contractor has come to the county yet.");
   if (typeof p?.x !== "number" || typeof p?.y !== "number") throw new CommandRejected("Choose a place to drill.");
   const survey = SURVEYS.find((s) => insidePoly(s.poly, p.x as number, p.y as number));
   if (!survey) throw new CommandRejected("Drill on surveyed land.");
   if (!activeLease(st.leases, survey.id, ctx.now)) throw new CommandRejected(`You hold no lease on the ${survey.name} survey. Lease it first.`);
-  if (st.well?.pullingUntil) throw new CommandRejected("The rig is pulling casing from the last hole.");
+  if (pulling(st)) throw new CommandRejected("The rig is pulling casing from the last hole.");
   return survey;
 }
 
@@ -1500,25 +1501,24 @@ function engageHired(ctx: Ctx, rig: Contractor, surveyId: string, x: number, y: 
   const books = booksOf(st, rig);
   const form = termsForFt(books.cashCents, depositLimits(depositCents, "footage").limitFt!, books);
   const man = drillerOfContractor(ctx.seed, rig);
-  if (st.well) st.past.push(st.well);
-  const n = st.past.length + 1;
+  const n = holesBegun(st) + 1;
   const id = `ours-${n}`;
   pay(st.ledger, ctx.now, "drilling", `Derrick raised for the ${survey.name} No. ${n}`, "drilling", dollarsToCents(COSTS.rigUp), { wellId: id, surveyId });
   post(st.ledger, ctx.now, "drilling", `Set aside with ${rig.name} for the ${survey.name} No. ${n}, ${form === "footage" ? "by the foot" : "by the day"}`, [{ account: "deposit", cents: depositCents }, { account: "cash", cents: -depositCents }], { wellId: id, surveyId });
   const hired: HiredRig = { contractor: rig.id, form, depositCents, ...depositLimits(depositCents, form) };
-  st.well = {
+  const hole = beginHole(st, {
     id, name: `${survey.name} No. ${n}`, x, y, surveyId, spudAt: ctx.now,
     status: "rigging", depthFt: 0, reachFt: 1, fillFt: 0, sharp: 1, casedFt: 0, openSandFt: 0,
     feeding: false, auto: true, busy: null, lastBailFt: 0, rop: 0, contact: 0, idleTicks: 0, lowFundsWarned: false, strings: [], leakFt: 0, waterFt: [], driller: man.id, fishCount: 0, drive: null, collapse: null, lastInflow: 0, lastBailAt: ctx.now, sandInFt: 0,
     hired,
-  };
+  });
   rig.wellId = id;
-  recordOf(st, st.well).wells++;
-  startOp(ctx, st.well, "rigup");
+  recordOf(st, hole).wells++;
+  startOp(ctx, hole, "rigup");
   ctx.schedule(ctx.now + TICK_MINUTES, "rig.tick");
   const terms = form === "footage" ? `by the foot at ${usd(CONTRACT.footageCents)}, to ${hired.limitFt} ft` : `by the day at ${usd(CONTRACT.dayRateCents)}, for ${hired.limitDays} days`;
-  notice(ctx, `${cap1(rig.name)}'s rig is going up over the ${st.well.name}, ${man.name} driving the tools: ${terms}.`);
-  tellNews(ctx, { event: "spud", wellId: id, name: st.well.name, operator: "the company", surveyId, x, y, depthFt: null, bbl: null, text: `The company is putting up a derrick on the ${survey.name} survey, with ${rig.name}'s rig.` });
+  notice(ctx, `${cap1(rig.name)}'s rig is going up over the ${hole.name}, ${man.name} driving the tools: ${terms}.`);
+  tellNews(ctx, { event: "spud", wellId: id, name: hole.name, operator: "the company", surveyId, x, y, depthFt: null, bbl: null, text: `The company is putting up a derrick on the ${survey.name} survey, with ${rig.name}'s rig.` });
 }
 
 /** Step 4: the deposit runs out (by the foot at the depth it buys, by the day at the days it buys): the hole stops there. Warned before. */
@@ -1677,13 +1677,14 @@ function flushRigTime(ctx: Ctx, dayOf: number): void {
   st.accrued.ticks = 0;
   if (cents <= 0) return;
   const c = toCalendar(Math.max(0, dayOf));
-  const w = st.well ?? st.past[st.past.length - 1];
+  const w = latestHole(st) ?? st.past[st.past.length - 1];
   pay(st.ledger, ctx.now, "operating", `Rig crew, fuel and water, ${c.day} ${MONTHS[c.month - 1]} (${hours} h)`, "operating", cents, w ? { wellId: w.id, surveyId: w.surveyId } : undefined);
 }
 
+/** The company's hole in progress, or the command is refused. */
 function well(ctx: Ctx): Well {
-  const w = S(ctx).well;
-  if (!w || w.status === "gusher" || w.status === "dry") throw new CommandRejected("There is no well being drilled.");
+  const w = activeHole(S(ctx));
+  if (!w) throw new CommandRejected("There is no well being drilled.");
   return w;
 }
 
@@ -1737,8 +1738,8 @@ export const rig: System<Json> = {
     },
     "rig.pulled"(ctx, payload) {
       const st = S(ctx);
-      const w = st.well;
-      if (!w || w.id !== (payload as { wellId?: string })?.wellId || !w.pullingUntil) return;
+      const w = pulling(st);
+      if (!w || w.id !== (payload as { wellId?: string })?.wellId) return;
       let cents = 0;
       for (const s of w.strings) {
         if (s.pulled) continue;
@@ -1756,9 +1757,9 @@ export const rig: System<Json> = {
       const lease = st.leases.leases.find((l) => l.surveyId === surveyId && l.status === "active" && l.expiresAt === ctx.now);
       if (!lease) return;
       const name = surveyById(surveyId)?.name ?? "the";
-      const w = st.well;
+      const w = activeHole(st);
       // Held by operations: a well being drilled on the lease keeps it.
-      if (w && w.surveyId === surveyId && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck")) {
+      if (w && w.surveyId === surveyId) {
         renew(ctx, lease, `The ${name} lease is held by the well being drilled on it.`);
         return;
       }
@@ -1778,8 +1779,8 @@ export const rig: System<Json> = {
     },
     "rig.tick"(ctx) {
       const st = S(ctx);
-      const w = st.well;
-      if (!w || w.status === "gusher" || w.status === "dry") return;
+      const w = activeHole(st);
+      if (!w) return;
       if (w.hired) {
         // Step 4: a hired rig's time is paid from the deposit, not the company's day rate; the deposit ends the hole.
         if (contractRunOut(ctx, w)) return;
@@ -1806,26 +1807,26 @@ export const rig: System<Json> = {
   commands: guarded({
     "rig.spud"(ctx, c: Command) {
       const st = S(ctx);
-      if (st.well && st.well.status !== "gusher" && st.well.status !== "dry") throw new CommandRejected("You already have a well going.");
+      if (activeHole(st)) throw new CommandRejected("You already have a well going.");
       const p = c.payload as { x?: unknown; y?: unknown };
       if (typeof p?.x !== "number" || typeof p?.y !== "number") throw new CommandRejected("Choose a place to drill.");
       const survey = SURVEYS.find((s) => insidePoly(s.poly, p.x as number, p.y as number));
       if (!survey) throw new CommandRejected("Drill on surveyed land.");
       if (!activeLease(st.leases, survey.id, ctx.now)) throw new CommandRejected(`You hold no lease on the ${survey.name} survey. Lease it first.`);
       if (!st.bank.rigOwned) throw new CommandRejected("The company owns no rig. Buy a used one first.");
-      if (st.well?.pullingUntil) throw new CommandRejected("The rig is pulling casing from the last hole.");
-      if (st.contract) throw new CommandRejected(`The rig is out on contract until ${toCalendar(st.contract.until).day} ${MONTHS[toCalendar(st.contract.until).month - 1]}.`);
+      const job = rigJob(st);
+      if (job.kind === "pulling") throw new CommandRejected("The rig is pulling casing from the last hole.");
+      if (job.kind === "contract") throw new CommandRejected(`The rig is out on contract until ${toCalendar(job.until).day} ${MONTHS[toCalendar(job.until).month - 1]}.`);
       if (available(st) < dollarsToCents(COSTS.rigUp)) throw new CommandRejected(`Raising a derrick costs $${COSTS.rigUp}. You have $${Math.floor(available(st) / 100)}.`);
-      if (st.well) st.past.push(st.well);
-      const n = st.past.length + 1;
+      const n = holesBegun(st) + 1;
       pay(st.ledger, ctx.now, "drilling", `Derrick raised for the ${survey.name} No. ${n}`, "drilling", dollarsToCents(COSTS.rigUp), { wellId: `ours-${n}`, surveyId: survey.id });
-      st.well = {
+      const hole = beginHole(st, {
         id: `ours-${n}`, name: `${survey.name} No. ${n}`, x: p.x, y: p.y, surveyId: survey.id, spudAt: ctx.now,
         status: "rigging", depthFt: 0, reachFt: 1, fillFt: 0, sharp: 1, casedFt: 0, openSandFt: 0,
         feeding: false, auto: false, busy: null, lastBailFt: 0, rop: 0, contact: 0, idleTicks: 0, lowFundsWarned: false, strings: [], leakFt: 0, waterFt: [], driller: st.crew.driller.id, fishCount: 0, drive: null, collapse: null, lastInflow: 0, lastBailAt: ctx.now, sandInFt: 0,
-      };
+      });
       (st.crew.records[st.crew.driller.id] ??= emptyRecord()).wells++;
-      startOp(ctx, st.well, "rigup");
+      startOp(ctx, hole, "rigup");
       ctx.schedule(ctx.now + TICK_MINUTES, "rig.tick");
     },
     "lease.take"(ctx, c: Command) {
@@ -1884,10 +1885,10 @@ export const rig: System<Json> = {
     "company.sellRig"(ctx) {
       const st = S(ctx);
       if (!st.bank.rigOwned) throw new CommandRejected("The company owns no rig to sell.");
-      if (st.contract) throw new CommandRejected("The rig is out on contract. It can be sold when it is back.");
-      const w = st.well;
-      if (w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck")) throw new CommandRejected(`The rig is at work on the ${w.name}. Finish or abandon the hole first.`);
-      if (w?.pullingUntil) throw new CommandRejected("The rig is pulling casing. It can be sold when that is done.");
+      if (rigJob(st).kind === "contract") throw new CommandRejected("The rig is out on contract. It can be sold when it is back.");
+      const w = activeHole(st);
+      if (w) throw new CommandRejected(`The rig is at work on the ${w.name}. Finish or abandon the hole first.`);
+      if (pulling(st)) throw new CommandRejected("The rig is pulling casing. It can be sold when that is done.");
       const toLoan = Math.min(dollarsToCents(RIG_RESALE), debtCents(st.ledger));
       const book = st.bank.rigBookCents;
       disposeOfRig(st, ctx.now, "equipment", `Rig and tools sold in Beaumont for $${RIG_RESALE}`, toLoan);
@@ -1898,10 +1899,10 @@ export const rig: System<Json> = {
     "company.contract"(ctx) {
       const st = S(ctx);
       if (!st.bank.rigOwned) throw new CommandRejected("Contract drilling needs a rig. Buy a used one first.");
-      if (st.contract) throw new CommandRejected("The rig is already out on contract.");
-      const w = st.well;
-      if (w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck")) throw new CommandRejected("The rig is busy on the company's own well.");
-      if (w?.pullingUntil) throw new CommandRejected("The rig is pulling casing from the last hole.");
+      if (rigJob(st).kind === "contract") throw new CommandRejected("The rig is already out on contract.");
+      // (A hired hole also blocks the lifeline: step 4's behaviour, preserved; see step5-plan.)
+      if (activeHole(st)) throw new CommandRejected("The rig is busy on the company's own well.");
+      if (pulling(st)) throw new CommandRejected("The rig is pulling casing from the last hole.");
       const p = positionOf(st, ctx.seed, ctx.now);
       if (!contractOffered(p)) throw new CommandRejected("Contract work is for lean times. With money for a well of your own, drill it.");
       if (available(st) < dollarsToCents(CONTRACT_WAGES)) throw new CommandRejected(`The crew's wages and fuel for the month come to $${CONTRACT_WAGES}, paid before the rig moves.`);
@@ -1943,7 +1944,7 @@ export const rig: System<Json> = {
     },
     "prod.cap"(ctx) {
       const st = S(ctx);
-      const w = st.well;
+      const w = latestHole(st);
       if (!w || w.status !== "gusher") throw new CommandRejected("There is no gusher to cap.");
       if (!w.outcome?.startsWith("OIL")) throw new CommandRejected("Gas has no buyer in 1890. There is nothing to sell.");
       if (st.production.producers.some((p) => p.wellId === w.id)) throw new CommandRejected("That well is already capped and selling.");
@@ -1970,8 +1971,8 @@ export const rig: System<Json> = {
       const surveyId = (c.payload as { surveyId?: string })?.surveyId ?? "";
       const lease = activeLease(st.leases, surveyId, ctx.now);
       if (!lease) throw new CommandRejected("You hold no lease there.");
-      const w = st.well;
-      if (w && w.surveyId === surveyId && w.status !== "gusher" && w.status !== "dry") throw new CommandRejected("You are drilling on that lease.");
+      const w = activeHole(st);
+      if (w && w.surveyId === surveyId) throw new CommandRejected("You are drilling on that lease.");
       if (st.production.producers.some((p) => p.surveyId === surveyId)) throw new CommandRejected("A producing well holds that lease.");
       lease.status = "released";
       notice(ctx, `Released the ${surveyById(surveyId)?.name ?? ""} lease.`);
@@ -2050,8 +2051,7 @@ export const rig: System<Json> = {
       const id = (c.payload as { id?: string })?.id;
       const man = st.crew.candidates.find((d) => d.id === id);
       if (!man) throw new CommandRejected("That man is not looking for work.");
-      const w = st.well;
-      if (w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck" || w.pullingUntil)) throw new CommandRejected("A driller is not changed in the middle of a job. Hire him between wells.");
+      if (activeHole(st) || pulling(st)) throw new CommandRejected("A driller is not changed in the middle of a job. Hire him between wells.");
       // Today's rig time is paid at the old man's rate before the new one starts.
       flushRigTime(ctx, ctx.now);
       const old = st.crew.driller;
@@ -2078,7 +2078,7 @@ export const rig: System<Json> = {
       if (!r) throw new CommandRejected("There is no casing to pull from a dead hole.");
       if (!st.bank.rigOwned) throw new CommandRejected("Pulling casing needs a rig.");
       if (available(st) < r.costCents) throw new CommandRejected(`Pulling the casing takes rig time worth $${Math.ceil(r.costCents / 100)}.`);
-      const w = st.well!;
+      const w = latestHole(st)!;
       const days = pullDays(w.strings);
       pay(st.ledger, ctx.now, "operating", `Rig crew pulling casing from the ${w.name}, ${days} day${days > 1 ? "s" : ""}`, "operating", r.costCents, { wellId: w.id, surveyId: w.surveyId });
       w.pullingUntil = ctx.now + days * MINUTES_PER_DAY;
