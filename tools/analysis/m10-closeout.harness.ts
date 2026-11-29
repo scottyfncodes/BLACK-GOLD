@@ -93,7 +93,8 @@ function drillOut(w: WorldState, quitBelowFt: number): "oil" | "other" {
 type Ops = { haul?: ReturnType<typeof newHaulState>; ledger: Parameters<typeof balance>[0] };
 const raw = (w: WorldState) => w.systems.operations as unknown as Ops;
 const worth = (w: WorldState) => (balance(raw(w).ledger, "cash") + balance(raw(w).ledger, "loan")) / 100;
-const MODE = process.env.MODE ?? "spec";
+// Not MODE: Vitest sets process.env.MODE itself ("test").
+const MODE = process.env.STUDY ?? "spec";
 
 /** Five years from the strike; with `speculate`, once a line opens the company leases the nearest free survey in its reach and drills it, near the line's field end. */
 function play(start: WorldState, speculate: boolean, noLines: boolean) {
