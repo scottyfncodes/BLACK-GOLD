@@ -1242,7 +1242,8 @@ function rushDay(ctx: Ctx): void {
   const site = chooseSite({ wells: pw, allWells: wells, print: printedMap(ctx.seed), companyLeased, rivalLeases: r.leases, operator }, () => ctx.random("rush:site"));
   if (!site) return;
   if (!r.operators.includes(operator)) r.operators.push(operator);
-  if (!rivalHolder(r, site.surveyId, now)) r.leases.push({ surveyId: site.surveyId, operator, since: now, until: now + RUSH.leaseDays * MINUTES_PER_DAY });
+  const held = !!rivalHolder(r, site.surveyId, now);
+  if (!held) r.leases.push({ surveyId: site.surveyId, operator, since: now, until: now + RUSH.leaseDays * MINUTES_PER_DAY });
   // A venture: drilled at once if a contractor's rig stands idle, else it waits for one, publicly.
   const venture: WaitingVenture = { id: `vt-${r.next++}`, operator, surveyId: site.surveyId, x: site.x, y: site.y, since: now };
   r.contractors ??= [];
@@ -1251,7 +1252,8 @@ function rushDay(ctx: Ctx): void {
   if (rig) { spudRival(ctx, venture, rig); return; }
   r.waiting.push(venture);
   const survey = surveyById(site.surveyId)?.name ?? "";
-  tellNews(ctx, { event: "rig", wellId: null, operator, surveyId: site.surveyId, x: site.x, y: site.y, depthFt: null, bbl: null, text: `${cap1(operator)} has leased the ${survey} survey and is waiting on a rig.` });
+  const text = held ? `${cap1(operator)} wants another well on the ${survey} survey and is waiting on a rig.` : `${cap1(operator)} has leased the ${survey} survey and is waiting on a rig.`;
+  tellNews(ctx, { event: "rig", wellId: null, operator, surveyId: site.surveyId, x: site.x, y: site.y, depthFt: null, bbl: null, text });
 }
 
 /** A venture's well is spudded with a contractor's rig: the ground decides now what it will find, and keeps it hidden. */

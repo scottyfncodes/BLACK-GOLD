@@ -104,4 +104,6 @@ describe("the field's golden run (M8)", () => {
 // want, 14 by rail): the first rival spud moves from day 31 to day 75; four contractors come in over the
 // five years; 15 rival wells instead of 17 (3 oil either way); the purchaser's line is still laid day 120
 // and taken up day 485 instead of 455. The ten-year run has no strike and is unchanged.
-const GOLDEN_FIELD_HASH = "1bac88cc7b193b";
+// Then moved from "1bac88cc7b193b" by words alone: a second venture on a survey its operator already holds
+// is reported as wanting another well there, not as leasing it again (one news line; strip-probe identical).
+const GOLDEN_FIELD_HASH = "0a4993ff26fdf3";
