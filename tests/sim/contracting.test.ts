@@ -135,7 +135,8 @@ describe("drilling a venture's hole", () => {
     expect(s).toBeTruthy();
     // I1: by the foot, the feet made (nothing if lost); paid as far as the venture's money goes.
     const ft = Math.round(done.hole.depthFt);
-    expect(s.owedCents).toBe(s.lost ? 0 : ft * CONTRACT.footageCents);
+    expect(s.owedCents).toBe(s.lost ? 0 : Math.min(ft, Math.floor(capital / CONTRACT.footageCents)) * CONTRACT.footageCents);
+    expect(s.shortCents).toBe(0);
     expect(s.paidCents + s.shortCents).toBe(s.owedCents);
     expect(s.paidCents).toBeLessThanOrEqual(capital);
     // The company's books: what it was paid, under contract drilling; no pipe of the venture's charged to it.

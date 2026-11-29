@@ -1772,13 +1772,22 @@ function rigHeld(st: OperationsState, job: ReturnType<typeof rigJob>): void {
   if (job.kind === "client") throw new CommandRejected(`The rig is drilling ${st.client!.operator}'s well. Take it off the job first.`);
 }
 
-/** A venture's hole ends where its money does: the feet it can pay for, or the days. */
+/**
+ * A venture's hole ends where its money does: before the feet it cannot pay for (a tick makes at
+ * most a foot or two), or at the end of the last day it can. So a hole stopped for want of money is
+ * a hole finished to its money, not a bill it cannot meet.
+ */
+const CLIENT_FT_MARGIN = 2;
 function clientRunOut(ctx: Ctx, w: Well): boolean {
   const st = S(ctx);
   const left = ventureLeft(st, w);
   const days = Math.max(1, Math.ceil((ctx.now - w.spudAt) / MINUTES_PER_DAY));
   const op = st.client!.operator;
-  if (w.client!.form === "footage" ? Math.round(w.depthFt) * CONTRACT.footageCents >= left : days * CONTRACT.dayRateCents >= left) {
+  const dayEnds = Math.ceil((ctx.now + TICK_MINUTES - w.spudAt) / MINUTES_PER_DAY) > days;
+  const out = w.client!.form === "footage"
+    ? (Math.round(w.depthFt) + CLIENT_FT_MARGIN) * CONTRACT.footageCents > left
+    : days * CONTRACT.dayRateCents >= left || (dayEnds && (days + 1) * CONTRACT.dayRateCents > left);
+  if (out) {
     finish(ctx, w, "dry", w.client!.form === "footage"
       ? `The ${w.name} has reached ${Math.round(w.depthFt)} ft, as deep as ${op}'s money pays for. It is plugged there.`
       : `${cap1(op)}'s money is spent after ${days} days on the ${w.name}. It is plugged at ${Math.round(w.depthFt)} ft.`);
@@ -1798,7 +1807,9 @@ function settleClient(ctx: Ctx, w: Well, status: "gusher" | "dry", outcome: stri
   const job = st.client!;
   const c = commercialOf(st);
   const days = Math.max(1, Math.ceil((ctx.now - w.spudAt) / MINUTES_PER_DAY));
-  const ft = Math.round(w.depthFt);
+  // By the foot, the venture pays for no more feet than its money covers (the hole stops there).
+  const ft = job.form === "footage" ? Math.min(Math.round(w.depthFt), Math.floor(ventureLeft(st, w) / CONTRACT.footageCents)) : Math.round(w.depthFt);
+  const depth = Math.round(w.depthFt);
   const { owedCents } = settlement(job.form, ft, days, lost);
   const paid = Math.min(owedCents, ventureLeft(st, w));
   if (c.contracts) delete c.contracts[job.rivalId];
@@ -1817,12 +1828,12 @@ function settleClient(ctx: Ctx, w: Well, status: "gusher" | "dry", outcome: stri
   const result = status === "gusher" ? (outcome.startsWith("OIL") ? "oil" : "gas") : "dry";
   if (rv) {
     rv.status = result;
-    rv.depthFt = ft;
+    rv.depthFt = depth;
     rv.knownAt = ctx.now;
-    if (result === "oil") openTap(st.field, ctx.seed, rv.id, rv.x, rv.y, ft + RIVAL_TAP_INTO_PAY_FT);
+    if (result === "oil") openTap(st.field, ctx.seed, rv.id, rv.x, rv.y, depth + RIVAL_TAP_INTO_PAY_FT);
     const survey = surveyById(rv.surveyId)?.name ?? "";
-    const where = ft.toLocaleString("en-US");
-    tellNews(ctx, { event: result, wellId: rv.id, name: rv.name, operator: rv.operator, surveyId: rv.surveyId, x: rv.x, y: rv.y, depthFt: ft, bbl: null, text: result === "oil" ? `${cap1(rv.name)} on the ${survey} survey came in, flowing oil from ${where} ft, on the company's rig.` : result === "gas" ? `${cap1(rv.name)} on the ${survey} survey blew in gas at ${where} ft, on the company's rig.` : `${cap1(rv.name)} on the ${survey} survey was abandoned dry at ${where} ft.` });
+    const where = depth.toLocaleString("en-US");
+    tellNews(ctx, { event: result, wellId: rv.id, name: rv.name, operator: rv.operator, surveyId: rv.surveyId, x: rv.x, y: rv.y, depthFt: depth, bbl: null, text: result === "oil" ? `${cap1(rv.name)} on the ${survey} survey came in, flowing oil from ${where} ft, on the company's rig.` : result === "gas" ? `${cap1(rv.name)} on the ${survey} survey blew in gas at ${where} ft, on the company's rig.` : `${cap1(rv.name)} on the ${survey} survey was abandoned dry at ${where} ft.` });
   }
   hireIdleRigs(ctx);
 }
