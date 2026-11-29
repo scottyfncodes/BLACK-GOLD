@@ -1,6 +1,6 @@
 # M10, Oil Above Ground, and M10.0, the First Hour: plans and Stage 1 findings
 
-> **Status: M10a (the oil's way to market) built and validated (§8c), for review before M10b.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
+> **Status: M10a accepted; M10b (purchasers' gathering lines) built and validated (§8d), for the combined M10 review before M11.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
 > Wildcatter → Producer → Industrialist → Oil Baron. First oil should begin a new loop, not end the old one.
 
 ---
@@ -856,10 +856,137 @@ That is the rule of capture, and nothing else.
 
 ---
 
-## 9. Decisions needed before M10b
-1. **The volume effect:** accept +17% passive / +3.5% with offsets (rate-neutral at the median; the gain is from lifting the 150-bbl cap), or recalibrate the fixed charge to about 15¢ for strict income neutrality at the median field.
-2. **M10b, the purchaser's gathering line,** at the documented tariff structure: 5–15¢ by distance, plus 5¢ to load cars, a storage charge and a sediment deduction.
-3. **The Origins design questions** (§8b) remain open, as decided.
+## 8d. M10b as built: the purchaser's gathering line
+
+### Design
+- **Who lays it (company/purchaser.ts):**
+  - A purchasing company of the game's own making (no real firm is named) lays a line from a field to the railroad, for its own reasons.
+  - It looks at the field's public shipments, everyone's, the Rush's included. If the tariff and loading on half of today's runs would pay for the line within two years, and the field has kept that up for two month-ends, it lays the line.
+  - Laying takes 14 days plus a day a mile.
+  - Wells within 1.5 km of the field end may run oil to it. Capacity (1,900 bbl a day) is shared in proportion; what it cannot take goes by the teams.
+  - It is taken up after three months in a row of runs below its keep (3,000 bbl a month), and the wells go back to the teams.
+  - Nothing is laid for the company's sake. It does not come at all to a field that does not ship enough.
+- **Charges, from the documented schedules:**
+  - tariff 5¢ for a run of up to five miles, then ¼¢ a mile;
+  - loading on cars 5¢;
+  - storage 1¢ a barrel a month, from the day oil is run to the month's sale;
+  - 3% deducted for sediment.
+
+  In all, about 13¢ a barrel at 1890 prices. The line's charges and the teams' hauling are separate lines in the books and in each well's month.
+- **Wagons:** they stay where no line reaches, before a line comes (the flush), beyond its capacity, and whenever the company sends a well's oil by the teams.
+- **Acreage:**
+  - Land within a line's reach asks 1.5× (a calibration).
+  - The plate now prices land by exactly the public facts the owner does. Before M10b the lease panel omitted rival strikes and could quote less than the company was charged; that is fixed.
+- **Legible:**
+  - before leasing: the survey quote gives the teams' rate and any line's all-in rate, or says none reaches and why one might come;
+  - during production: line status, the well's route, and the month by route;
+  - on the map: the purchaser's line in ink (dashed while laying), its reach, and the well's lateral;
+  - in the news: laid and taken up.
+- **Saves:** no schema change; the new fields are optional. No purchaser comes while a grandfathered contract stands, so its parity holds. A v10 save simply plays on.
+- **Unchanged:** geology, drilling odds, starting capital, the bank, prices, and the M10a calibration (10.9¢ fixed, as decided).
+
+### Historical standing (what is documented, and what is not)
+| Element | Standing |
+|---|---|
+| Purchasers, not producers, laid gathering lines and tankage (Cullinan at Corsicana; Guffey, Texas Co., Security) | Documented (ManRec 1900; MR 1903–04; B282) |
+| Tariff 5–6¢ for short runs; 12–15¢ to Beaumont and Port Arthur | Documented (OIJ 1903–05) |
+| Tariff form "5¢ to five miles, then ¼¢ a mile" | **A proposed 1905 bill, not law** [OCR]; used for the shape only |
+| Loading 5¢; storage 1¢ a month; sediment 3% | Documented (Texas Co. 1905; Guffey 1905) |
+| Line cost $4,400 a mile | Derived from trunk-line totals (MR 1901); a high figure for a field line |
+| Capacity 1,900 bbl a day | Documented order of magnitude (Van Syckel's 1865 line); not a Gulf Coast field-line figure |
+| Lines laid fast: "11 miles… in two weeks" | Documented (THC marker); laying days otherwise estimated |
+| How a purchaser judged a field (two-year payback, half of today's runs, two proven months, 1.5 km reach) | **Estimated; no purchaser's criteria found** |
+| Lines taken up as fields declined | Indicated (Batson's steel tanks "rapidly being removed to newer fields", B282 p.56); the threshold is estimated |
+| Land near a line asks more (1.5×) | **Calibrated; no figure found** |
+| The purchaser buys at the railhead price | **A simplification.** Purchasers posted their own prices ("compelled to accept the pipe-line quotations", ManRec 1900) and made term contracts (Guffey–Shell, 25¢ for 20 years). Not modelled |
+
+### Validation (95 matched worlds, five years, in game; net oil income = gross − hauling and line charges − royalty)
+| | Passive | With offsets |
+|---|---|---|
+| Original rule (150 bbl a well a day, 20¢) | $23,603 | $34,243 |
+| M10a (teams market) | +17.2% | +3.5% |
+| **M10b (lines)** | **+23.5%** | **+11.4%** |
+| M10b, but the company always sends by the teams | +17.7% | +5.8% |
+| M10b against M10a, paired | +$1,490 mean; better 71, same 24, worse 0 | +$2,736; better 76, same 19, worse 0 |
+
+**By geography (passive):**
+
+| Miles to the railroad | Worlds where a line came | M10b against M10a | Line against teams, where a line came | M10b against the original |
+|---|---|---|---|---|
+| Under 1 | 29 of 29 | +$518 | +$402 (line better 29/29) | +62% |
+| 1–2 | 21 of 22 | +$1,804 | +$1,723 | +38% |
+| 2–4 | 18 of 30 | +$2,251 | +$3,539 | +3% |
+| 4 or more | 3 of 14 | +$1,378 | +$5,854 | −27% |
+
+- **Access:**
+  - A line reached a company well in 71 of 95 worlds (passive) and 76 of 95 (with offsets).
+  - It opened a median 70 days after the strike (106 with offsets; p10 60–77, p90 130–154).
+  - Every line laid was taken up within the five years as its field declined.
+- **Competition:** with rivals on the company's pool, M10b adds +$1,405 (passive) and +$3,435 (offsets) over M10a; without rivals, +$1,602 and +$1,774. Rivals' shipments help bring the line, and rivals run to it too.
+- **Timing:** wagons carry the flush (the first two to four months, the biggest barrels) and the line carries the decline.
+
+### Findings: dominant strategies, exploits, readability, compromises
+1. **The per-well line or teams choice is dominated.** Where a line reached a well, running oil to it was better in every one of 147 cases, near the railroad included.
+   - The real decisions are upstream:
+     - where to lease (distance decides access);
+     - how far to develop a field (lines come to volume; offsets fields drew lines in more worlds);
+     - the lease premium near a standing line.
+   - A genuine trade-off at connection would need the purchaser's own posted price or term contracts. The evidence is thin, so I recommend research, not invention.
+2. **Geography is the strongest economic force.** Near-rail fields gain most. Far fields lose against the original rule even with lines, because lines rarely reach them. This is intended, and legible before leasing.
+3. **No exploit was found** in the matched runs: no hauling at a loss, no free storage, no line laid without shipments.
+   - Not measured: lease speculation on land near a standing line. The 1.5× premium is meant to price it in.
+4. **Readability:**
+   - Fixed in this pass: sediment was read as oil "held back", and the month's "made" counted barrels after the deduction.
+   - Fixed in this pass: the lease panel's price omitted rival strikes.
+   - Left: the purchaser's line is fine and small at county scale.
+5. **Historical compromises:** the purchaser buys at the railhead price; its judging criteria, reach, upkeep and the lease premium are estimates or calibrations, named as such in `economy1890.ts`.
+6. **Income:** M10b raises a producer's five-year net oil income by +23.5% (passive) and +11.4% (with offsets) over the original rule, as decided, with no rebalancing elsewhere. Production also ends sooner: fields drain in months, and all lines were taken up within five years.
+
+### PLAYCRAFT, the producing field (M10a and M10b together)
+See §8e.
+
+---
+
+## 8e. PLAYCRAFT: the producing field (M10a and M10b together)
+- **Method:**
+  - A pass on the built game (phone and desktop).
+  - With the matched-world evidence and judgements from one producing field I played on an iPhone 13 (seed `00000000000e0895`): drilled, capped, ran it for a year, a line laid and opened.
+  - Captures in `gitcraft-out/playcraft/m10b_producing_field/`.
+- **Score:** **72** (medium confidence; coverage 1.0; 37% strong evidence).
+- **Categories:**
+  - technical 90;
+  - mobile 84;
+  - progression 80;
+  - core gameplay 72;
+  - replayability 70;
+  - game feel 69;
+  - player experience 67;
+  - controls 66;
+  - presentation 64;
+  - difficulty 59.
+- **Not applicable:** generated action-game items (screen shake, opponent AI, input buffering). The history's comparison is to a differently scoped run and is not claimed as improvement.
+
+**What works:**
+- Transport economics are legible before leasing: the road, the teams' rate, any line's all-in rate, and what a barrel leaves.
+- The month's account keeps made, held back, run to the line, sediment, sold, charges, royalty and received apart.
+- Lines arrive for the field's own reasons, and go when it declines.
+
+**What does not, or not yet:**
+- **The line or teams choice is not a decision** (dominated; §8d.1).
+- **Production is watched, not played:**
+  - After capping, a year passes in a few Skips with at most one choice.
+  - Cash rose to $42,237 by the first September, with little to spend it on.
+  - This is the gap M11's rigs and the Origins questions are for, not M10.
+- **The purchaser's line is small at county scale.**
+- **Fixed during the pass:** sediment read as oil held back, and "made" counted after the deduction.
+
+---
+
+## 9. Decisions for the combined M10 review
+1. **The connection decision is dominated.** Accept it as historical (producers ran to lines when they could), or research purchasers' posted prices and term contracts as a possible trade-off. No invented penalty either way.
+2. **Purchaser criteria and the lease premium** are estimates and calibrations. Accept them as provisional, or tune them, with the evidence noted.
+3. **The PLAYCRAFT findings** (§8e): production is watched rather than played after a line opens, and cash accumulates with little to spend it on. That points to M11's rigs and the Origins questions, not to M10.
+4. **M11** waits on this review, as decided.
 
 ---
 

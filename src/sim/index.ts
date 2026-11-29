@@ -30,8 +30,9 @@ export { attemptCents, contractOffered, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WA
 export { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, PIPE, pullDays, SALVAGE, salvageFraction, stringCostCents, waterCut, type CasingString, type DriveJob, type StringObserved } from "./company/casing";
 export { CREW_DAY_CENTS, dayRateCents, TEMPERAMENTS, type Crew, type Driller, type DrillerNote, type DrillerRecord, type Orders, type Recommendation, type RecommendationKind, type Temperament } from "./company/crew";
 export { CAP_COST, HAUL_LIMIT_BBL, OIL_PRICES, oilPriceCents, HAULING_CENTS, type MonthAccount, type Producer, type ProductionBook } from "./company/production";
+export { LINE, lineAllInCents, lineCentsPerBbl, lineFor, lineOpen, tariffCents, type GatheringLine } from "./company/purchaser";
 export { baseRateCents, HAUL, haulQuote, OLD_TERMS, railPoint, roadMiles, worthHauling, type HaulState, type StandingContract } from "./company/haul";
-export { activeLease, askingTerms, ROYALTY, TERM_DAYS, LOWER_OFFER, type Lease, type LeaseBook, type Terms, type PublicNews } from "./company/leases";
+export { activeLease, askingTerms, publicNews, ROYALTY, TERM_DAYS, LOWER_OFFER, type Lease, type LeaseBook, type Terms, type PublicNews } from "./company/leases";
 export { cashCents, debtCents, type Ledger, type Entry, type Category, type Account } from "./company/ledger";
 export { operationsOf, COSTS, RIG_VALUE, STARTING_CASH, type CampaignOutcome, type Contract, type OperationsView, type Well, type WellStatus, type Operation } from "./operations";
 export { ADVICE_LAPSE_MINUTES, FEED_RATE, SWEET_FT, MAX_DEPTH_FT, TICK_MINUTES, IDLE_WARN_TICKS, LOW_FUNDS_DAYS, LEAK_FT, contactFor, positionOf } from "./systems/rig";

@@ -21,11 +21,12 @@ import { accountOf, wellSpent } from "../company/account";
 import { accruedCents, COSTS, emptyOutcome, RIG_VALUE, STARTING_CASH, type Operation, type OperationsState, type Well } from "../operations";
 import { cashCents, debtCents, dollarsToCents, emptyLedger, pay, post, receive } from "../company/ledger";
 import { rngUnit } from "../core/rng";
-import { activeLease, askingTerms, emptyLeaseBook, ownerAccepts, REFUSAL_DAYS, surveyById, termEnd, type PublicNews } from "../company/leases";
+import { activeLease, askingTerms, emptyLeaseBook, ownerAccepts, publicNews, REFUSAL_DAYS, surveyById, termEnd, type PublicNews } from "../company/leases";
 import { printedMap } from "../surface/print";
 import { CAP_COST, emptyProductionBook, HAULING_CENTS, oilPriceCents } from "../company/production";
 import { drawDay, drawWanted, emptyField, openTap, potentialToday } from "../hidden/reservoir";
-import { baseRateCents, haulShare, newHaulState, nextFactor, nextTeams, teamDaysPerBbl, worthHauling, type HaulState } from "../company/haul";
+import { baseRateCents, haulShare, newHaulState, nextFactor, nextTeams, railPoint, teamDaysPerBbl, worthHauling, type HaulState } from "../company/haul";
+import { LINE, lineCentsPerBbl, lineFor, lineOpen, PURCHASERS, worthALine, type GatheringLine } from "../company/purchaser";
 import { resolveRival } from "../hidden/rivals";
 import { chooseSite, excitement, OPERATORS, RUSH } from "../rush/decide";
 import { emptyRush, rivalHolder, type PublicWell, type RivalWell } from "../rush/types";
@@ -982,6 +983,12 @@ function produceDay(ctx: Ctx): void {
     notice(ctx, "The standing teamster contract has run its year. The field's teams now haul at the going rate, and you may pinch in or shut in your wells as you choose.");
   }
   if (h.contract) { produceDayUnderContract(ctx, h.contract.centsPerBbl); return; }
+  for (const l of h.lines ?? []) {
+    if (l.opened || l.takenUpAt !== null || ctx.now < l.openAt) continue;
+    l.opened = true;
+    const reach = st.production.producers.filter((p) => lineFor([l], p.x, p.y)).map((p) => `the ${p.name}`);
+    notice(ctx, `${cap1(l.name)}'s line is open, at ${Math.round(lineCentsPerBbl(l))}¢ a barrel to the cars, 3% for sediment and 1¢ a barrel a month in its tanks.${reach.length ? ` ${cap1(reach.join(" and "))} ${reach.length > 1 ? "are" : "is"} within its reach and will run oil to it, unless you send it by the teams.` : " None of the company's wells is within its reach."}`);
+  }
   produceDayMarket(ctx, h);
 }
 
@@ -1013,29 +1020,62 @@ function produceDayMarket(ctx: Ctx, h: HaulState): void {
   const st = S(ctx);
   const byId = new Map(st.production.producers.map((p) => [p.wellId, p] as const));
   const rivals = new Map(st.rush.wells.map((w) => [w.id, w] as const));
-  const asks: { wellId: string; open: number; let: number; oilShare: number; perBbl: number; x: number; y: number; dear: boolean }[] = [];
+  type Ask = { wellId: string; open: number; let: number; oilShare: number; perBbl: number; x: number; y: number; dear: boolean; line: GatheringLine | null; lineOil: number; teamAsk: number };
+  const asks: Ask[] = [];
   // The going rate is known in the morning: yesterday's.
   const factor = h.last.factor, price = oilPriceCents(ctx.now);
-  let need = 0;
+  const lines = (h.lines ?? []).filter((l) => lineOpen(l, ctx.now));
+  // M10b: oil goes to a purchaser's line first where one reaches the well (the company may send a well's by the teams
+  // instead); each line carries what its capacity allows, shared in proportion; the rest may go by the teams.
+  const lineAsk = new Map<string, number>();
   for (const tap of st.field.taps) {
     const p = byId.get(tap.wellId), r = rivals.get(tap.wellId);
     const at = p ?? r;
     if (!at) continue;
     const open = potentialToday(st.field, tap);
-    const dear = !worthHauling(baseRateCents(at.x, at.y) * factor, price);
+    const line = lines.length && !(p && h.byTeams?.[tap.wellId]) ? lineFor(lines, at.x, at.y) : null;
+    const teamsDear = !worthHauling(baseRateCents(at.x, at.y) * factor, price);
+    const lineDear = !line || !worthHauling(lineCentsPerBbl(line) + LINE.sediment * price, price);
+    const dear = teamsDear && lineDear;
     const setting = dear ? 0 : p ? Math.max(0, Math.min(1, h.choke[tap.wellId] ?? 1)) : 1;
     const oilShare = 1 - (p?.waterCut ?? 0);
-    const perBbl = teamDaysPerBbl(at.x, at.y);
-    asks.push({ wellId: tap.wellId, open, let: open * setting, oilShare, perBbl, x: at.x, y: at.y, dear });
-    need += open * setting * oilShare * perBbl;
+    const want = open * setting * oilShare;
+    const viaLine = line && !lineDear ? line : null;
+    if (viaLine) lineAsk.set(viaLine.id, (lineAsk.get(viaLine.id) ?? 0) + want);
+    asks.push({ wellId: tap.wellId, open, let: open * setting, oilShare, perBbl: teamDaysPerBbl(at.x, at.y), x: at.x, y: at.y, dear, line: viaLine, lineOil: 0, teamAsk: 0 });
+  }
+  let need = 0;
+  for (const a of asks) {
+    const want = a.let * a.oilShare;
+    if (a.line) {
+      const asked = lineAsk.get(a.line.id)!;
+      a.lineOil = asked > LINE.capacityBbl ? (want * LINE.capacityBbl) / asked : want;
+    }
+    // What the line cannot take goes to the teams, if they are worth paying from here.
+    const teamsDear = !worthHauling(baseRateCents(a.x, a.y) * factor, price);
+    a.teamAsk = teamsDear ? 0 : want - a.lineOil;
+    need += a.teamAsk * a.perBbl;
   }
   const share = haulShare(need, h.teams);
-  const flows = drawWanted(st.field, Object.fromEntries(asks.map((a) => [a.wellId, a.let * share])));
+  // Fluid asked of each tank. With no line, exactly as M10a asked it (so a field without a line plays as M10a did).
+  const wantFluid = Object.fromEntries(asks.map((a) => [a.wellId, a.oilShare <= 0 ? 0 : a.lineOil === 0 ? (a.teamAsk === 0 ? 0 : a.let * share) : (a.lineOil + a.teamAsk * share) / a.oilShare]));
+  const flows = drawWanted(st.field, wantFluid);
   for (const w of st.rush.wells) if (w.status === "oil") st.rush.monthOthersBbl += flows[w.id] ?? 0;
+  const shipped = (h.monthShipped ??= {});
+  const day = toCalendar(ctx.now).day, held = Math.max(0, 30 - day) / 30;
   for (const a of asks) {
+    const fluid = flows[a.wellId] ?? 0;
+    // Whatever a tank could not give is short on both routes alike.
+    const k = wantFluid[a.wellId]! > 0 ? fluid / wantFluid[a.wellId]! : 0;
+    const oil = Math.floor(fluid * a.oilShare);
+    const lineBbl = Math.min(oil, Math.floor(a.lineOil * k));
+    const teamBbl = oil - lineBbl;
+    if (a.line) a.line.monthRunsBbl += lineBbl;
+    if (oil > 0) shipped[a.wellId] = (shipped[a.wellId] ?? 0) + oil;
     const p = byId.get(a.wellId);
     if (!p) continue;
-    const bbl = Math.floor((flows[a.wellId] ?? 0) * a.oilShare);
+    const sediment = Math.round(lineBbl * LINE.sediment);
+    const bbl = oil - sediment;
     const open = Math.floor(a.open * a.oilShare);
     const rate = Math.round(baseRateCents(a.x, a.y) * factor);
     if (p.cumBbl === 0 && p.lastDayBbl === 0) p.firstDayBbl = bbl;
@@ -1043,16 +1083,74 @@ function produceDayMarket(ctx: Ctx, h: HaulState): void {
     p.cumBbl += bbl;
     p.monthBbl += bbl;
     p.lastPotentialBbl = open;
+    p.lastMadeBbl = oil;
     p.lastRateCents = rate;
-    // Held back by the company's own setting; what the teams could not carry, or would not at a price worth paying, is "short".
+    // Held back by the company's own setting; what neither the line nor the teams could carry, or would not at a price worth paying, is "short".
     const choked = a.dear ? 0 : Math.floor((a.open - a.let) * a.oilShare);
     p.monthPotentialBbl = (p.monthPotentialBbl ?? 0) + open;
     p.monthChokedBbl = (p.monthChokedBbl ?? 0) + choked;
-    p.monthShortBbl = (p.monthShortBbl ?? 0) + Math.max(0, open - choked - bbl);
-    p.monthHaulCents = (p.monthHaulCents ?? 0) + bbl * rate;
+    p.monthShortBbl = (p.monthShortBbl ?? 0) + Math.max(0, open - choked - oil);
+    p.monthHaulCents = (p.monthHaulCents ?? 0) + teamBbl * rate;
+    if (a.line) {
+      p.monthLineBbl = (p.monthLineBbl ?? 0) + lineBbl;
+      // Tariff and loading, and storage in the purchaser's tanks from today to the month's sale.
+      p.monthLineCents = (p.monthLineCents ?? 0) + Math.round(lineBbl * (lineCentsPerBbl(a.line) + LINE.storageCentsMonth * held));
+      p.monthSedimentBbl = (p.monthSedimentBbl ?? 0) + sediment;
+    }
   }
   h.last = { needTeamDays: need, teams: h.teams, share, factor: nextFactor(factor, need, h.teams) };
   h.teams = nextTeams(h.teams, need);
+}
+
+/**
+ * M10b, at each month's end: the purchasers look at the field. A line whose runs no longer pay its
+ * keep is taken up after a few such months; a field shipping enough for long enough, beyond any
+ * line's reach, gets one, laid from the heart of its shipments to the railroad. Their reasons are
+ * their own: the field's public shipments and the line's cost (company/purchaser.ts).
+ */
+function purchaserMonth(ctx: Ctx): void {
+  const st = S(ctx);
+  const h = st.haul;
+  if (!h) return;
+  const shipped = h.monthShipped ?? {};
+  h.monthShipped = {};
+  for (const l of h.lines ?? []) {
+    if (l.takenUpAt !== null) continue;
+    l.lastMonthRunsBbl = l.monthRunsBbl;
+    l.monthRunsBbl = 0;
+    if (ctx.now < l.openAt) continue;
+    l.slowMonths = l.lastMonthRunsBbl < LINE.upkeepBblMonth ? l.slowMonths + 1 : 0;
+    if (l.slowMonths >= LINE.slowMonthsToTakeUp) {
+      l.takenUpAt = ctx.now;
+      tellNews(ctx, { event: "line", wellId: null, operator: null, surveyId: null, x: l.x, y: l.y, depthFt: null, bbl: l.lastMonthRunsBbl, text: `${cap1(l.name)} is taking up its line: the field's runs no longer pay its keep. Its wells go back to the teams.` });
+    }
+  }
+  // While a pre-M10 save's standing contract runs, the field plays as it did: no purchaser comes.
+  if (h.contract || h.noLines) return;
+  // Every producing well, anyone's, with where it is and what it shipped; those already within a line's reach are served.
+  const at = new Map<string, { x: number; y: number }>([...st.production.producers.map((p) => [p.wellId, { x: p.x, y: p.y }] as const), ...st.rush.wells.map((w) => [w.id, { x: w.x, y: w.y }] as const)]);
+  const wells = Object.entries(shipped).map(([id, bbl]) => ({ ...at.get(id)!, bbl })).filter((w) => w.x !== undefined && w.bbl > 0 && !lineFor(h.lines, w.x, w.y));
+  if (!wells.length) { h.candidate = null; return; }
+  // The field around the best-shipping well: its wells within a line's reach, and the heart of their shipments.
+  const top = wells.reduce((a, b) => (b.bbl > a.bbl ? b : a));
+  const field = wells.filter((w) => Math.hypot(w.x - top.x, w.y - top.y) <= LINE.reachKm);
+  const total = field.reduce((a, w) => a + w.bbl, 0);
+  const cx = field.reduce((a, w) => a + w.x * w.bbl, 0) / total, cy = field.reduce((a, w) => a + w.y * w.bbl, 0) / total;
+  const judged = worthALine(total / 30, cx, cy);
+  if (!judged.worth) { h.candidate = null; return; }
+  const months = h.candidate && Math.hypot(h.candidate.x - cx, h.candidate.y - cy) <= 1 ? h.candidate.months + 1 : 1;
+  h.candidate = { x: cx, y: cy, months };
+  if (months < LINE.provenMonths) return;
+  const n = (h.nextLine ?? 1);
+  h.nextLine = n + 1;
+  const name = PURCHASERS[Math.floor(ctx.random("purchaser:name") * PURCHASERS.length)]!;
+  const rail = railPoint(cx, cy);
+  const openAt = ctx.now + Math.round((LINE.layDays + LINE.layDaysPerMile * judged.miles) * MINUTES_PER_DAY);
+  const line: GatheringLine = { id: `line-${n}`, name, x: cx, y: cy, railX: rail.x, railY: rail.y, miles: judged.miles, laidAt: ctx.now, openAt, takenUpAt: null, costDollars: judged.costDollars, monthRunsBbl: 0, lastMonthRunsBbl: 0, slowMonths: 0 };
+  (h.lines ??= []).push(line);
+  h.candidate = null;
+  tellNews(ctx, { event: "line", wellId: null, operator: null, surveyId: null, x: cx, y: cy, depthFt: null, bbl: Math.round(total), text: `${cap1(name)} is laying a gathering line from the field to the railroad, ${judged.miles.toFixed(1)} miles, about $${judged.costDollars.toLocaleString("en-US")}. It will take oil from wells within its reach from ${formatDay(openAt)}, at ${Math.round(lineCentsPerBbl(line))}¢ a barrel to the cars and 3% for sediment.` });
+  notice(ctx, `${cap1(name)} is laying a gathering line from the field to the railroad. It will take oil from ${formatDay(openAt)}.`);
 }
 
 /** Month end. Oil: sold at the railhead, hauling and royalty paid, one entry each per well. */
@@ -1066,21 +1164,25 @@ function settleMonth(ctx: Ctx, dayOf: number): void {
     p.monthBbl = 0;
     p.months.push(bbl);
     const haulCents = p.monthHaulCents ?? bbl * HAULING_CENTS;
-    const account = { month: month!, potentialBbl: p.monthPotentialBbl ?? bbl, chokedBbl: p.monthChokedBbl ?? 0, shortBbl: p.monthShortBbl ?? 0, soldBbl: bbl, grossCents: 0, haulCents, royaltyCents: 0 };
+    const lineBbl = p.monthLineBbl ?? 0, lineCents = p.monthLineCents ?? 0, sedimentBbl = p.monthSedimentBbl ?? 0;
+    const account = { month: month!, potentialBbl: p.monthPotentialBbl ?? bbl, chokedBbl: p.monthChokedBbl ?? 0, shortBbl: p.monthShortBbl ?? 0, soldBbl: bbl, grossCents: 0, haulCents, royaltyCents: 0, ...(lineBbl > 0 ? { lineBbl, lineCents, sedimentBbl } : {}) };
     p.monthPotentialBbl = 0; p.monthChokedBbl = 0; p.monthShortBbl = 0; p.monthHaulCents = 0;
+    if (p.monthLineBbl !== undefined) { p.monthLineBbl = 0; p.monthLineCents = 0; p.monthSedimentBbl = 0; }
     if (bbl <= 0) { p.lastMonth = account; continue; }
     const gross = bbl * oilPriceCents(dayOf);
     const ref = { wellId: p.wellId, surveyId: p.surveyId };
     receive(st.ledger, ctx.now, "production", `Oil sold at Beaumont, ${month}: ${bbl.toLocaleString("en-US")} bbl from the ${p.name}`, "oilSales", gross, ref);
-    pay(st.ledger, ctx.now, "production", `Hauling to the railhead, ${month}: ${bbl.toLocaleString("en-US")} bbl`, "hauling", haulCents, ref);
+    if (haulCents > 0 || lineBbl === 0) pay(st.ledger, ctx.now, "production", `Hauling to the railhead, ${month}: ${(bbl + sedimentBbl - lineBbl).toLocaleString("en-US")} bbl by the teams`, "hauling", haulCents, ref);
+    if (lineBbl > 0) pay(st.ledger, ctx.now, "production", `Pipe line charges, ${month}: ${lineBbl.toLocaleString("en-US")} bbl run (tariff, loading, storage; ${sedimentBbl.toLocaleString("en-US")} bbl deducted for sediment)`, "hauling", lineCents, ref);
     const lease = st.leases.leases.find((l) => l.surveyId === p.surveyId);
     const owner = surveyById(p.surveyId)?.owner ?? "the owner";
     const royalty = Math.round(gross * (lease?.royalty ?? 1 / 8));
     pay(st.ledger, ctx.now, "production", `Royalty to ${owner}, ${month}: one-eighth`, "royalty", royalty, ref);
     p.lastMonth = { ...account, grossCents: gross, royaltyCents: royalty };
-    oilNet += gross - haulCents - royalty;
+    oilNet += gross - haulCents - lineCents - royalty;
   }
   settleBank(ctx, month!, oilNet);
+  purchaserMonth(ctx);
   // Beaumont's shipments from the field by other operators: public, monthly.
   const others = st.rush.monthOthersBbl;
   st.rush.lastMonthOthersBbl = others;
@@ -1091,7 +1193,7 @@ function settleMonth(ctx: Ctx, dayOf: number): void {
 // ── The Rush (M8b) ──────────────────────────────────────────────────────────────────────
 
 /** A piece of news reaches Beaumont, and the company hears it. */
-function tellNews(ctx: Ctx, n: { event: "spud" | "oil" | "gas" | "dry" | "shipments"; wellId: string | null; name?: string | null; operator: string | null; surveyId: string | null; x: number | null; y: number | null; depthFt: number | null; bbl: number | null; text: string }): void {
+function tellNews(ctx: Ctx, n: { event: "spud" | "oil" | "gas" | "dry" | "shipments" | "line"; wellId: string | null; name?: string | null; operator: string | null; surveyId: string | null; x: number | null; y: number | null; depthFt: number | null; bbl: number | null; text: string }): void {
   ctx.schedule(ctx.now, "knowledge.news", { kind: "news", provenance: "hearsay", ...n, name: n.name ?? null } as unknown as Json);
   if (n.event !== "shipments") ctx.emit({ type: "rush.news", severity: "info", interrupt: n.event === "oil", data: { message: n.text } });
 }
@@ -1183,9 +1285,8 @@ function renew(ctx: Ctx, lease: { expiresAt: number; renewals: number; surveyId:
 
 /** Public news: where the company's wells have come in with oil. */
 function news(st: OperationsState): PublicNews {
-  const wells = st.well ? [...st.past, st.well] : st.past;
-  // Oil has come in nearby: the company's strikes and other operators' alike drive up the asking price.
-  return { strikes: [...wells.filter((w) => w.status === "gusher" && w.outcome?.startsWith("OIL")).map((w) => ({ x: w.x, y: w.y })), ...st.rush.wells.filter((w) => w.status === "oil").map((w) => ({ x: w.x, y: w.y }))] };
+  // Oil has come in nearby, the company's strikes and other operators' alike, and a purchaser's line gathers there: land asks more.
+  return publicNews(st);
 }
 
 /** Cash that can be spent now: the books less rig time run today and not yet entered. */
@@ -1442,6 +1543,20 @@ export const rig: System<Json> = {
       if (h.contract) throw new CommandRejected(`The standing contract hauls up to ${h.contract.bblPerWellDay} bbl a day from each well until ${formatDay(h.contract.until)}. End it to set your own rates.`);
       if (open === 1) delete h.choke[well.wellId]; else h.choke[well.wellId] = open;
       notice(ctx, open === 0 ? `The ${well.name} is shut in. Its oil stays in the ground, where a neighbour's well on the same pool may draw it.` : open === 1 ? `The ${well.name} is opened up.` : `The ${well.name} is pinched in to ${open === 0.75 ? "three-quarters" : open === 0.5 ? "half" : "a quarter"} of what it will flow.`);
+    },
+    "prod.ship"(ctx, c: Command) {
+      const st = S(ctx);
+      const p = c.payload as { wellId?: unknown; by?: unknown };
+      const well = st.production.producers.find((x) => x.wellId === p?.wellId);
+      if (!well) throw new CommandRejected("That is not one of the company's producing wells.");
+      if (p?.by !== "line" && p?.by !== "teams") throw new CommandRejected("Oil goes by the line or by the teams.");
+      const h = (st.haul ??= newHaulState());
+      if (h.contract) throw new CommandRejected("The standing teamster contract hauls every well's oil until it ends.");
+      const line = lineFor(h.lines, well.x, well.y);
+      if (p.by === "line" && !line) throw new CommandRejected(`No purchaser's line reaches the ${well.name}.`);
+      if (p.by === "teams") (h.byTeams ??= {})[well.wellId] = true;
+      else if (h.byTeams) delete h.byTeams[well.wellId];
+      notice(ctx, p.by === "teams" ? `The ${well.name}'s oil goes by the teams.` : `The ${well.name}'s oil runs to ${line!.name}'s line.`);
     },
     "haul.endContract"(ctx) {
       const st = S(ctx);

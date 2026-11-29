@@ -1,7 +1,7 @@
 import type { GameRuntime, Snapshot } from "../app/runtime";
 import { formatDate } from "../app/runtime";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
-import { haulQuote, worthHauling, activeLease, askingTerms, BEDS_DAYS, bedLogs, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, MIN_LOGS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
+import { haulQuote, worthHauling, activeLease, askingTerms, publicNews, lineAllInCents, lineCentsPerBbl as lineCentsPerBblUi, lineFor, lineOpen, LINE, BEDS_DAYS, bedLogs, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, MIN_LOGS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
 import { GroundReading, HoleAccount, RiseCase, riseOf } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
@@ -105,9 +105,8 @@ function LeaseBlock({ runtime, snap, surveyId }: { runtime: GameRuntime; snap: S
       </div>
     );
   }
-  const wells = snap.ops.well ? [...snap.ops.past, snap.ops.well] : snap.ops.past;
-  const strikes = wells.filter((w) => w.status === "gusher" && w.outcome?.startsWith("OIL")).map((w) => ({ x: w.x, y: w.y }));
-  const t = askingTerms(survey, snap.print, { strikes });
+  // The same public facts the owner prices land by: every strike, other operators' too, and any line gathering nearby.
+  const t = askingTerms(survey, snap.print, publicNews(snap.ops));
   const refused = (snap.ops.leases.refusedUntil[surveyId] ?? -1) > snap.time;
   const lapsed = snap.ops.leases.leases.some((l) => l.surveyId === surveyId && l.status === "lapsed");
   return (
@@ -175,18 +174,32 @@ function Producing({ runtime, snap }: { runtime: GameRuntime; snap: Snapshot }) 
           The field's teams: about {Math.round(h.last.teams)} at work{h.last.share < 1 ? <>, <b>too few</b>: each well gets {Math.round(h.last.share * 100)}% of what it would send</> : ", enough for what the field sends"}{h.last.factor > 1.05 ? `; the rate stands ${Math.round((h.last.factor - 1) * 100)}% above the usual` : ""}.
         </p>
       ) : null}
+      {(h?.lines ?? []).filter((l) => l.takenUpAt === null).map((l) => (
+        <p class="haul-field" key={l.id} data-testid="line-status">
+          <b>{cap1(l.name)}'s line</b>, {l.miles.toFixed(1)} miles to the railroad: {lineOpen(l, snap.time) ? `open; ${l.lastMonthRunsBbl.toLocaleString("en-US")} bbl run last month` : `being laid, open from ${formatDate(l.openAt)}`}. It carries about {LINE.capacityBbl.toLocaleString("en-US")} bbl a day, shared by every well it reaches.
+        </p>
+      ))}
       {snap.ops.production.producers.map((p) => {
         const setting = h?.choke[p.wellId] ?? 1;
+        const line = contract ? null : lineFor(h?.lines, p.x, p.y);
+        const byTeams = !!h?.byTeams?.[p.wellId];
         const open = p.lastPotentialBbl;
-        const held = open !== undefined ? Math.max(0, open - p.lastDayBbl) : 0;
+        // Held back is what it could make against what it made: a line's sediment deduction is not oil held back.
+        const held = open !== undefined ? Math.max(0, open - (p.lastMadeBbl ?? p.lastDayBbl)) : 0;
         const m = p.lastMonth;
         return (
           <div class="well-account" key={p.wellId} data-testid="well-account">
             <p>
               <b>{p.name}</b> · {flowWords(p)}
               {open !== undefined && held > 0 && <> · could make {bbl(open)} a day open: {setting === 0 ? "shut in by you" : setting < 1 ? "pinched in by you" : "held back for want of teams, or a rate not worth paying"}</>}
-              {p.lastRateCents !== undefined && <> · hauling {p.lastRateCents}¢ a barrel to the railhead</>}
+              {line && !byTeams ? <> · runs to {line.name}'s line{lineOpen(line, snap.time) ? "" : ` from ${formatDate(line.openAt)}`}</> : p.lastRateCents !== undefined && <> · hauling {p.lastRateCents}¢ a barrel to the railhead</>}
             </p>
+            {line && (
+              <div class="chokes" role="radiogroup" aria-label={`How the ${p.name}'s oil goes to market`}>
+                <button type="button" role="radio" aria-checked={!byTeams} class="choke" onClick={() => runtime.command("prod.ship", { wellId: p.wellId, by: "line" })}>By the line</button>
+                <button type="button" role="radio" aria-checked={byTeams} class="choke" onClick={() => runtime.command("prod.ship", { wellId: p.wellId, by: "teams" })}>By the teams</button>
+              </div>
+            )}
             <div class="chokes" role="radiogroup" aria-label={`How far the ${p.name} is open`}>
               {CHOKES.map((c) => (
                 <button key={c.open} type="button" role="radio" aria-checked={setting === c.open} class="choke" disabled={!!contract} onClick={() => runtime.command("prod.choke", { wellId: p.wellId, open: c.open })}>{c.label}</button>
@@ -194,13 +207,15 @@ function Producing({ runtime, snap }: { runtime: GameRuntime; snap: Snapshot }) 
             </div>
             {m && (
               <dl class="month-account" data-testid="month-account">
-                <div><dt>{m.month}: made</dt><dd>{bbl(m.soldBbl)}{m.potentialBbl > m.soldBbl ? ` of ${bbl(m.potentialBbl)} it could` : ""}</dd></div>
+                <div><dt>{m.month}: made</dt><dd>{bbl(m.soldBbl + (m.sedimentBbl ?? 0))}{m.potentialBbl > m.soldBbl + (m.sedimentBbl ?? 0) ? ` of ${bbl(m.potentialBbl)} it could` : ""}</dd></div>
                 {m.chokedBbl > 0 && <div><dt>Held back by you</dt><dd>{bbl(m.chokedBbl)}</dd></div>}
                 {m.shortBbl > 0 && <div><dt>Held back by hauling</dt><dd>{bbl(m.shortBbl)}</dd></div>}
+                {m.lineBbl ? <div><dt>Run to the line</dt><dd>{bbl(m.lineBbl)}, {bbl(m.sedimentBbl ?? 0)} kept for sediment</dd></div> : null}
                 <div><dt>Sold at Beaumont</dt><dd>{bbl(m.soldBbl)} · {money(m.grossCents)}</dd></div>
-                <div><dt>Hauling</dt><dd>− {money(m.haulCents)}</dd></div>
+                {m.lineBbl ? <div><dt>Line charges</dt><dd>− {money(m.lineCents ?? 0)}</dd></div> : null}
+                {(!m.lineBbl || m.haulCents > 0) && <div><dt>{m.lineBbl ? "Hauling by the teams" : "Hauling"}</dt><dd>− {money(m.haulCents)}</dd></div>}
                 <div><dt>Royalty</dt><dd>− {money(m.royaltyCents)}</dd></div>
-                <div class="net"><dt>Received</dt><dd>{money(m.grossCents - m.haulCents - m.royaltyCents)}</dd></div>
+                <div class="net"><dt>Received</dt><dd>{money(m.grossCents - m.haulCents - (m.lineCents ?? 0) - m.royaltyCents)}</dd></div>
               </dl>
             )}
             {!m && <p class="empty">{bbl(p.monthBbl)} hauled this month so far; the oil is sold and paid for at the month's end.</p>}
@@ -222,10 +237,21 @@ function HaulQuote({ snap, surveyId }: { snap: Snapshot; surveyId: string }) {
   const cents = Math.round(q.cents);
   const price = snap.ops.oilPriceCents;
   const worth = worthHauling(q.cents, price);
+  const line = lineFor(snap.ops.haul?.lines, at.x, at.y);
+  const lineCents = line ? Math.round(lineAllInCents(line, price)) : 0;
   return (
-    <p class="haul-quote" data-testid="haul-quote">
-      <b>Getting oil to market:</b> from {at.named === "the survey" ? "here" : at.named}, about {q.miles.toFixed(1)} miles by road to the railroad; hauling about {cents}¢ a barrel at today's rate{q.short ? ", and the field's teams are short" : ""}. Crude fetches {price}¢ at the railhead this year{worth ? `, about ${Math.round(price * 7 / 8 - q.cents)}¢ a barrel after the royalty and hauling.` : ": hauling from here would cost more than the oil brings."}
-    </p>
+    <div class="haul-quote" data-testid="haul-quote">
+      <p>
+        <b>Getting oil to market:</b> from {at.named === "the survey" ? "here" : at.named}, about {q.miles.toFixed(1)} miles by road to the railroad; the teams haul it for about {cents}¢ a barrel at today's rate{q.short ? ", and they are short" : ""}. Crude fetches {price}¢ at the railhead this year{worth ? `, about ${Math.round(price * 7 / 8 - q.cents)}¢ a barrel after the royalty and hauling.` : ": hauling from here would cost more than the oil brings."}
+      </p>
+      {line ? (
+        <p data-testid="line-quote">
+          <b>{cap1(line.name)}'s line</b> {lineOpen(line, snap.time) ? "gathers from here" : `will gather from here from ${formatDate(line.openAt)}`}: about {lineCents}¢ a barrel in all ({Math.round(lineCentsPerBblUi(line))}¢ to the cars, 1¢ a month in its tanks, {Math.round(LINE.sediment * 100)}% for sediment){lineCents < cents ? ", less than the teams" : ", no less than the teams from here"}.
+        </p>
+      ) : (
+        <p class="empty" data-testid="line-quote">No purchaser's line reaches here. A purchaser lays one only where a field's shipments would pay for it.</p>
+      )}
+    </div>
   );
 }
 
