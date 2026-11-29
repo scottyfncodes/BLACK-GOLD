@@ -137,9 +137,9 @@ const dollars = (n: number) => "$" + Math.floor(n).toLocaleString("en-US");
 
 /** A contractor's driller as the county knows him: holes he has drilled here, and how they ended. */
 function countyRecord(r: { wells: number; oil: number; dry: number } | undefined): string {
-  if (!r || r.wells === 0) return "No hole in this county yet";
+  if (!r || r.wells === 0) return "Nothing on record in the county yet";
   const ends = [r.oil && `${r.oil} with oil`, r.dry && `${r.dry} dry or lost`].filter(Boolean).join(", ");
-  return `${r.wells === 1 ? "1 hole" : `${r.wells} holes`} in the county${ends ? `: ${ends}` : ""}`;
+  return `On record in the county: ${r.wells === 1 ? "1 hole" : `${r.wells} holes`}${ends ? `: ${ends}` : ""}`;
 }
 
 /**
