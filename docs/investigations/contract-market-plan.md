@@ -146,6 +146,8 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - **Dependencies:** step 2.
 
 ### Step 4: the company hires drilling (was step 5; moved ahead by decision §7.4)
+> **Implemented** (decisions and record: `step4-plan.md` §9–§10).
+
 - **What:**
   - Any company may hire an NPC contractor's rig for its own well.
   - The operator decides; the contract allocates who pays (`contract-market.md` §4).

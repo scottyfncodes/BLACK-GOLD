@@ -1,6 +1,6 @@
-# Step 4: the company hires drilling (plan, for review)
+# Step 4: the company hires drilling (plan and implementation record)
 
-> **Status: PROPOSED. Not approved for implementation.** Steps 4–6 remain unapproved.
+> **Status: APPROVED (decisions §9 resolved) and implemented; the record is §10.** Steps 5–6 remain unapproved.
 > - **Starting point:** production `27a2052` (step 3, accepted). Step 3 is frozen as the regression and economic baseline (`tools/analysis/baselines/README.md`). Its balancing concerns are acknowledged and not tuned.
 > - **Context:**
 >   - `contract-market-plan.md` §1–§4 (information classes, I1–I8, F1–F5, the sequence);
@@ -172,3 +172,114 @@
 4. **Notes:** recording them is decided. Should *using* them in other operators' site choice come in step 4, or as a separately measured sub-step afterwards?
 5. **Drillers' records:** count the outcomes of other operators' cheap holes (wells, oil, dry) too?
 6. **Choosing a rig:** the company picks among idle rigs (by driller reputation and terms), while ventures take them in order. Accept the fidelity difference?
+
+---
+
+## 10. Implementation record
+
+### 10.1 Decisions as approved
+1. **Control by the foot:** the contractor's driller decides fishing and whether a hole is lost. The company never drives a hired rig by hand.
+2. **Deposit and refund:** the company sets money aside when it hires; settlement pays the contractor from it and refunds the rest.
+3. **Pace learning:** included.
+4. **Private notes:** recorded (the contractor's account of each company hole, and the outcome of each rival hole it drilled). Their use in other operators' drilling decisions is deferred to a separately measured step.
+5. **Drillers' public records:** rival holes count, limited to what is modeled (wells, oil, dry). Feet, sticking and fishing come only from company holes.
+6. **Choosing a rig:** the company picks among idle rigs; with none idle it waits in line with no priority.
+
+### 10.2 What was built ([CODE])
+- **Operator/driller separation.** Every ability and judgement call on the active hole now reads the driller of the rig on that well (`drillerOf`): `habits`, `driveTick`, `doAgreed`, `standingCounsel`, `consult`, the swaging outcome. For the company's own rig this is the company's man, and the result is byte-identical (§10.4).
+- **Contractors' drillers.** Each contractor has one (`crew.ts` `contractorDriller`, generated from the seed and the contractor's id; no hidden state stored). Old contractors gain theirs in the schema 14 migration.
+- **Hiring** (`rig.ts`):
+  - `hire.engage {x, y, contractorId, depositCents}`: an idle rig, on land the company holds;
+  - `hire.wait`: a place at the back of the line, accepted only when no rig is idle;
+  - `hire.cancel`: leave the line;
+  - `hire.extend`: set more aside.
+  - The company pays its derrick ($350) and posts the deposit to a `deposit` account. The terms are `termsForFt` (the contractor's money against its exposure at its own pace). The deposit sets the limit: whole feet at $0.60 by the foot, whole days at $21 by the day. The least deposit is $315 (15 days).
+- **By the foot.**
+  - The contractor's driller fishes at the contractor's cost, or gives the hole up as lost. Lost costs the company nothing beyond its derrick and pipe.
+  - `rig.fish`, and `rig.abandon` while stuck, are refused to the company.
+- **By the day.** Every day is the company's, stuck or not. The company decides fishing, as on its own rig. Its standing orders (ask, or judgement within a monthly allowance) govern the hired driller's spending as they govern its own man's.
+- **The company directs the hole.** It decides location, pipe, how deep (setting more aside), and when to stop. A hired well is always worked by its crew: `rig.feed`, `rig.auto`, `rig.bail` and `rig.dress` are refused.
+- **At the limit.** At 85% of the limit the company is warned. At the limit the hole ends (dry, unless it has come in).
+- **Settlement** (`settleHired`): pays min(bill, deposit) and refunds the rest. It then:
+  - updates the contractor's books, and its pace (`fullFeet`, `fullDrillDays`);
+  - records the contractor's private note;
+  - frees the rig, which takes the next venture in line (the company's included, in its turn).
+- **Recovery paths:** `awaitingRig` and `hire`, added only when a contractor is present. Bankruptcy is therefore unchanged before a strike.
+- **The view:** `ops.hire`, the offers at the three preset deposits ($400, $700, $1,000), and the company's place in line. `rush.drillerRecords` is public.
+- **The UI:**
+  - **Field notes:** the "Or hire a contractor's rig" block on a survey's notes: the deposit, then each idle rig with its driller's name, years, remark, county record and the terms at that deposit. "Hire this rig" or "Wait for the next rig", then tap the spot.
+  - **Rig view:** the contractor's crew on the tools and the terms. Only pipe, "Set $300 more aside" and "Stop here". No line, no driller toggle; the keyboard is limited to C.
+  - **Advice:** texts for hired holes and for waiting in line.
+
+### 10.3 Deviations from the plan
+- **The well records its rig as `hired: {contractor, form, depositCents, limitFt, limitDays}`.** The plan proposed `rig: "own" | id`. This field carries the contract too; an absent field means the company's own rig, so old saves need nothing.
+- **The company cannot summon a rig before any contractor has come to the county.** §4.1 of the plan allowed the company's own want to bring a rig by rail before a strike. As built, hiring and waiting are refused until a contractor has arrived, which in practice means after a strike. This keeps pre-strike play, and therefore F5, byte-identical. Summoning before a strike belongs with step 6 (demand before a strike). **For review.**
+- **Offers reveal the contractor's terms, and so whether it can stand a footage loss.** The form a contractor offers is decided by its private cash (step 3's rule). Quoting terms to a prospective client is something a contractor does, so this is treated as public to the company. It is the only route by which private books reach the view, and it carries one bit. Recorded under I4.
+
+### 10.4 Regression against frozen step 3 (all byte-identical)
+| Criterion | Result |
+|---|---|
+| **F5:** m7 first hour, the 765 campaigns without oil | **765/765 identical** to the pre-market baseline `first-hour-1bf9d90` |
+| m7 first hour, all 960 campaigns | **960/960 identical** to `step3-first-hour-27a2052` (the profiles never hire) |
+| The Rush, 95 strike worlds, passive, five years | **95/95 identical in every recorded field** to `step3-rush-27a2052` |
+| Ten-year golden | `0ec7ccad790c9c`, unchanged |
+| Field golden | Re-pinned `0586983f20449a` to `0504016051e85f`. Strip-probe: the dumped world, with contractors' drillers, `drillerRecords` and notes removed, is identical to step 3's |
+| Unit tests | 330 pass, including `tests/sim/hiring.test.ts` (10) |
+| End to end | `tests/e2e/hire.spec.ts`: hire from the notes, the rig view, settlement, on iPhone 13 and desktop |
+
+### 10.5 New study: a company that hires (`tools/analysis/step4.harness.ts`)
+**The profile is a stress test, not a player.** The same 95 strike worlds run for five years after the strike. The company:
+- sells its rig;
+- hires the first idle rig, or waits in line, with $700 set aside each time;
+- drills one hole after another on spots around its strike, while it has $2,000;
+- takes every recommendation, never extends a deposit, and caps oil.
+
+It drills many marginal holes, so its worth is not a measure of hiring against owning. That comparison needs a paired own-rig profile drilling the same holes, which was **not measured**.
+
+| Measure | Result |
+|---|---|
+| Company holes | 2,681 (a median of 29 per world). 2,613 by the foot, 68 by the day |
+| Outcomes by the foot | 868 came in. 905 ended dry at the deposit's limit. 701 were lost (27%), at the contractor's cost. 139 other dry |
+| Contractor's margin, a company hole by the foot | Median **+$326** on a $700 deposit. p10 −$288, p90 +$496. 714 holes lost money |
+| Contractor's margin, a company hole by the day | Median +$135 (p10 +$90). None lost money |
+| Contractor's margin per job | Company holes $188 (mean). NPC holes about $262 (median world) |
+| **Learned pace** on company holes | Median **73 ft a day** (p10 52, p90 85). The county's public pace is 35 |
+| First company hole | By the foot in 95 of 95 worlds |
+| Day-work share | 0.8% of the first five holes, 2.9% later |
+| Company days in line | Every world waited. Median 288 days over five years (12 per hole); max 1,184 |
+
+**Against the frozen passive baseline (same worlds):**
+
+| Measure | Hiring | Passive (step 3) |
+|---|---|---|
+| Contractors that came | 604 | 432 |
+| Departures | 1,201 (median 12) | 549 (median 5) |
+| Returns by rail | 606 | 127 |
+| Broke | 9 | 7 |
+| Rival wells | 2,732 (median 26) | 1,636 (median 12) |
+| Rival oil | 453 | 344 |
+| Ventures that gave up for want of a rig | 0 | 0 |
+
+### 10.6 Emergent behaviour (reported, not tuned)
+1. **[Fidelity mismatch, reversed] Company holes are made about twice as fast as the county reckons.**
+   - The plan's guard (§5) assumed full-fidelity holes would be *slower* than the public 35 ft a day, so contractors would lose by the foot. Measured, they are faster: 73 ft a day.
+   - Pace learning therefore makes contractors *more* willing to drill by the foot. Footage does not give way to day work; it dominates further (step 3's concern, amplified).
+   - Contractors earn well on company holes, despite 27% lost.
+   - Which pace is historically right is **[OPEN]**: either the county's 35 or the company's full model.
+2. **The company's activity enlarges the Rush.**
+   - Rival wells rise 67% and rival oil 32%. Across worlds, extra rival wells correlate 0.74 with the company's strikes.
+   - The likely route **[HYP]** is that the company's strikes raise public excitement, more ventures form, and more rigs are sent for.
+3. **Churn is amplified, not lessened.**
+   - The plan expected the company's work to keep rigs busy (§8). Instead, more rigs are drawn in by the larger Rush and leave when it slackens: departures ×2.2, returns ×4.8.
+   - Idle rig-days barely change (32,740 against 32,378).
+4. **The 30-day dispatch equilibrium is now felt by the player.** Every hiring company waited in line, a median of 12 days per hole. This is step 3's concern, now player-visible, as §8 predicted.
+5. **Quick footage losses in running sand.**
+   - At the field golden's offset, a contractor's driller fished twice and gave the hole up at 310 ft within 7 days.
+   - The contractor lost about $204. The company lost only its derrick, and its deposit came back whole.
+   - The decision is the contractor's by design. That it comes quickly is a consequence of the drillers' judgement model, which predates step 4.
+6. **An unanswered recommendation on a day-work hole leaves it standing at the company's cost.** Advice that lapses is taken as declined, as on the company's own rig, and a stuck hole then waits on the company's order. By the day, that wait is paid daily. This is legitimate and unchanged from own-rig behaviour, but more expensive when hired. (Found while checking the study harness, whose first version let advice lapse. Fixed in the harness; the game is unchanged.)
+
+### 10.7 Not done (held)
+- Contractors' notes influencing other operators' site choice (decision 4: a separately measured step).
+- Summoning a rig before any contractor has come (§10.3; step 6).
+- Steps 5 and 6.

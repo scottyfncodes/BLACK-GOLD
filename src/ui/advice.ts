@@ -28,7 +28,7 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   if (ops.crew.pending && w?.id === ops.crew.pending.wellId) return `${man.name} has a recommendation waiting at the rig.`;
   if (w?.hired && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck")) {
     const who = hired?.name ?? "The contractor";
-    const terms = w.hired.form === "footage" ? `by the foot, to ${w.hired.limitFt} ft` : `by the day, for ${w.hired.limitDays} days`;
+    const terms = w.hired.form === "footage" ? `by the foot, to ${(w.hired.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, for ${w.hired.limitDays} days`;
     if (w.status === "rigging") return `${cap(who)}'s derrick is going up. ${man.name} will make hole ${terms}.`;
     if (w.status === "stuck") return w.hired.form === "footage" ? `The tools are stuck. ${man.name} decides whether to fish or give the hole up: by the foot, that is the contractor's loss, not the company's.` : `The tools are stuck, by the day: every day fishing is the company's. Go to the rig.`;
     return `${man.name} is making hole with ${who}'s rig, ${terms}. Go to the rig to set pipe, set more money aside, or stop.`;

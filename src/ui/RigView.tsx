@@ -175,7 +175,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
   const man = hiredFrom?.driller ?? snap.ops.crew.driller;
   const byFoot = hired?.form === "footage";
   const daysOn = Math.max(1, Math.ceil((snap.time - well.spudAt) / 1440));
-  const terms = !hired ? "" : byFoot ? `by the foot, paid to ${hired.limitFt} ft` : `by the day, ${Math.min(daysOn, hired.limitDays ?? daysOn)} of ${hired.limitDays} days`;
+  const terms = !hired ? "" : byFoot ? `by the foot, paid to ${(hired.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, ${Math.min(daysOn, hired.limitDays ?? daysOn)} of ${hired.limitDays} days`;
 
   return (
     <div class="rig" role="dialog" aria-label={`The rig: ${well.name}`}>
