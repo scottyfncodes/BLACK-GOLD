@@ -7,9 +7,10 @@
  * Imports no truth.
  */
 import { SURVEYS, insidePoly } from "../../content/geography/surveys";
+import { fig } from "../../content/economy1890";
 import type { PrintedMap } from "../surface/print";
 import { MINUTES_PER_DAY, type GameTime } from "../core/time";
-import type { PublicWell, RivalLease } from "./types";
+import type { Contractor, PublicWell, RivalLease, WaitingVenture } from "./types";
 
 /** How the Rush behaves (provisional gameplay values: measured, not balanced). */
 export const RUSH = {
@@ -23,8 +24,11 @@ export const RUSH = {
   /** The chance a day that a new rival well is spudded, per unit of excitement, and its cap. */
   perDay: 0.06,
   maxPerDay: 0.5,
-  /** At most this many rival wells drilling at once, and in all. */
-  maxActive: 6,
+  /**
+   * At most this many rival wells in all (a bound on the simulation's work). How many drill at once
+   * is no longer a cap: it is the contractors' rigs in the county (contract-market step 2; the old
+   * calibrated `maxActive` of 6 is retired).
+   */
   maxWells: 60,
   /** The chance a new well is a newcomer's rather than an operator already in the field. */
   newcomer: 0.4,
@@ -38,6 +42,39 @@ export const OPERATORS = [
   "the Jefferson County Oil Co.", "Bledsoe Brothers", "the Calcasieu Oil Co.", "the Texas & Louisiana Oil Co.",
   "Ware, Dugat & Co.", "the Beaumont Pioneer Oil Co.",
 ] as const;
+
+/** Contractors' rigs (contract-market step 2; estimated values, economy1890.ts). */
+export const RIGS = {
+  /** Ventures must have waited this long for a rig before a contractor sends one to the county. */
+  demandDays: fig("rig.demandDays").value,
+  /** A rig comes in by rail this long after it is sent. */
+  railDays: fig("rig.railDays").value,
+  /** A venture that has waited this long for a rig gives its lease up. */
+  ventureWaitDays: fig("rig.ventureWaitDays").value,
+} as const;
+
+/** Fictional drilling contractors of the period (no contractor is in the county before a strike). */
+export const CONTRACTORS = [
+  "Hollister & Pike", "the Trinity Well Co.", "Lindqvist Brothers", "Dorsey & Tate", "the Ohio Well & Supply Co.",
+  "Maddox & Sons", "the Brazos Drilling Co.", "Crane & Whitlock", "Ostrander Brothers", "the Lone Star Well Co.",
+] as const;
+
+/** The k-th contractor to come to the county (from 0): the names in turn, then their second outfits. */
+export function contractorName(k: number): string {
+  const name = CONTRACTORS[k % CONTRACTORS.length]!;
+  const round = Math.floor(k / CONTRACTORS.length);
+  return round === 0 ? name : `${name} (outfit No. ${round + 1})`;
+}
+
+/** The oldest waiting venture, if any has waited long enough to draw a rig to the county. */
+export function unmetDemand(waiting: readonly WaitingVenture[], now: GameTime): boolean {
+  return waiting.length > 0 && now - waiting[0]!.since >= RIGS.demandDays * MINUTES_PER_DAY;
+}
+
+/** The first idle rig, in the order the contractors came (first come, first hired). */
+export function idleRig(contractors: readonly Contractor[]): Contractor | undefined {
+  return contractors.find((c) => c.wellId === null);
+}
 
 /** How much the field draws operators now: strikes, fading with time, cooled by dry holes around them. */
 export function excitement(wells: readonly PublicWell[], now: GameTime): number {

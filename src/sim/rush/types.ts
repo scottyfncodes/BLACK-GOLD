@@ -36,9 +36,39 @@ export interface RivalLease {
   until: GameTime;
 }
 
+/**
+ * A drilling contractor in the county, with one rig and its crew (step 2 of the contract market).
+ * Public: a rig unloaded at the depot, a derrick going up with it, are seen in Beaumont. What it
+ * is drilling is public; when that hole will end is not (the rig is freed by the well's end).
+ */
+export interface Contractor {
+  id: string;
+  /** "Hollister & Pike" */
+  name: string;
+  /** When its rig came into the county. */
+  arrivedAt: GameTime;
+  /** The other operator's well its rig is on, or null when it stands idle, for hire. */
+  wellId: string | null;
+}
+
+/** An operator that has taken a lease and is waiting for a rig to drill it. Public: the lease and the want are talked of. */
+export interface WaitingVenture {
+  id: string;
+  operator: string;
+  surveyId: string;
+  x: number;
+  y: number;
+  /** When it began to wait. */
+  since: GameTime;
+}
+
 export interface RushState {
   wells: RivalWell[];
   leases: RivalLease[];
+  /** Contractors' rigs in the county (step 2). Absent until the first venture after a strike. */
+  contractors?: Contractor[];
+  /** Ventures waiting for a rig, oldest first (step 2). Absent until the first venture after a strike. */
+  waiting?: WaitingVenture[];
   /** Names of the operators that have come, in order of arrival. */
   operators: string[];
   /** Barrels the other operators sent to the railhead this month and last (public: Beaumont's shipments). */

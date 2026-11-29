@@ -257,3 +257,13 @@ Unresolved history is marked *estimated* or *calibrated* in `economy1890.ts`, ne
 - I1–I8, F1–F5 and the frozen baseline are preserved. Each stage is measured independently.
 - Outcomes are not tuned to restore the baseline's percentages after an intentional economic change.
 - Each stage after step 1 is reviewed on its own before it is built.
+
+---
+
+## 8. Outstanding concerns outside this workstream
+- **Desktop load time (pre-existing; threshold left unchanged by decision).**
+  - `tests/e2e/load.spec.ts` asks for interaction within 2,000 ms under 4× CPU throttling and a slow network.
+  - On desktop it sits on that threshold whatever the build:
+    - 1,891–2,130 ms before step 1 and 1,926–2,212 ms after, on the same machine;
+    - in CI, 2,012 and 2,219 ms on a documentation-only PR (#28).
+  - It is recorded here as a performance concern for its own piece of work, not caused by the contract market.

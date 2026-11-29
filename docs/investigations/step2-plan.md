@@ -1,6 +1,6 @@
 # Step 2: finite NPC contractors and rigs (implementation plan, for review)
 
-> **Status: PROPOSED. Not approved for implementation.**
+> **Status: APPROVED and implemented** (decisions in §10, implementation record in §11). Steps 3–6 remain unapproved.
 > - **Step 1** (boundary hygiene) is merged (PR #29) and verified in production.
 > - **Steps 3–6 remain on hold.**
 > - **Context:**
@@ -127,3 +127,74 @@ None of them is tuned to a target.
 - The player selling drilling: step 5.
 - Demand before a strike, and the lifeline: step 6.
 - UI beyond news lines; no new panels.
+
+---
+
+## 10. Decisions (approved)
+1. Contractors' private notes are deferred to step 4.
+2. Contractors' drillers are deferred to step 4.
+3. Rig departures are deferred to step 3, when contractor economics exist. Rigs accumulating for now is acceptable.
+4. The fixed six-rival cap is retired. Available rigs set NPC drilling capacity.
+5. Travel within the county is ignored for NPC rigs.
+6. Waiting ventures, rig arrivals and meaningful contractor activity are public news. State transitions are reported, never repeated daily.
+
+**Acceptance criteria:**
+- Arrivals answer *sustained* unmet demand, not one rig per waiting venture, and rigs stay scarce in a rush.
+- No duplicate, orphaned or stale assignments.
+- Deterministic, and compatible with saves.
+- No leak of depth, completion date or geology through contractors.
+- No change to the player's drilling.
+- No speculative economics, and no temporary mechanics.
+- Campaigns in which nobody strikes oil stay byte-identical.
+- Post-strike differences are reported against the frozen baseline, not tuned.
+
+## 11. Implementation record
+**Code:**
+- `rush/types.ts`: `Contractor { id, name, arrivedAt, wellId }` and `WaitingVenture { id, operator, surveyId, x, y, since }`, both public. They are optional in `RushState`, created with the first venture after a strike.
+- `rush/decide.ts`:
+  - `RIGS` (the three estimated values, from `economy1890.ts`);
+  - `CONTRACTORS` and `contractorName` (fictional names);
+  - `unmetDemand` and `idleRig`;
+  - `RUSH.maxActive` retired.
+- `commercial/index.ts`: `CommercialState { rigsEnRoute }`, private and not in the view (I4).
+- `systems/rig.ts`, `rushDay`, in order:
+  1. leases (also held while their venture waits);
+  2. `giveUpWaiting`;
+  3. `hireIdleRigs` (first come, first served, in arrival order);
+  4. `sendForRig` (one rig at a time, only once the oldest venture has waited `rig.demandDays`);
+  5. venture formation: a venture with an idle rig is spudded at once; one without waits.
+- `spudRival` resolves the hole with the same draws as before, puts the rig on the well, and names the contractor in the spud news.
+- `rushDone` frees the rig and rehires it at once, or reports it idle.
+- `rush.rigArrives` is a new event.
+- **Migration `v11ToV12`** (schema 12): a contractor on every rival well still drilling, freed by that well's end. No finishing time is stored (I3).
+
+**Tests:**
+- `tests/sim/contractors.test.ts`:
+  - pre-strike untouched;
+  - I2 every day for three years, with hire, idle and rehire observed;
+  - scarcity (two rigs in two rail periods for five long-waiting ventures);
+  - the oldest venture hired first on release;
+  - patience;
+  - I5 (a $50,000 windfall changes nothing in the Rush);
+  - the migration.
+- I4 allow-lists extended deliberately (`contractors`, `waiting`); `rigsEnRoute` asserted absent from the view.
+
+**Deviations from the plan, and why:**
+1. **Ventures count toward `RUSH.maxWells`** (wells plus waiting), so waiting cannot grow the Rush past its bound.
+2. **A venture that gives up releases its lease** unless the operator holds that survey for a well of its own. The news says so.
+3. **A freed rig nobody takes is reported** ("stands idle, for hire") as a state transition, per decision 6.
+4. **Contractor and venture ids share the Rush's `next` counter,** so ids are unique across everything in the Rush. Rival well ids after a strike therefore differ from the old build's. That is inside the post-strike change.
+5. **A layout defect exposed by the new timing was fixed** (`App.tsx`, `styles.css`).
+   - On a phone, the fixed clock grows when its status line wraps or the rig line shows. A fixed 150 px allowance then let it cover the last button in the notes. The Rush e2e on iPhone could not press "Ask his driller".
+   - The page now reserves the clock's measured height (`--clock-h`, through a ResizeObserver) plus a margin.
+   - Pre-existing; the new Rush timing only put a long purchaser notice on screen at that moment.
+
+**Goldens:**
+- The ten-year golden is unchanged (no strike).
+- The field golden was re-pinned on purpose (`tests/determinism/field.test.ts`):
+  - first rival spud day 75, not 31;
+  - four contractors in five years;
+  - 15 rival wells, not 17 (3 oil either way);
+  - the line is laid on day 120 either way, and taken up on day 485, not 455.
+
+The measurements are in the PR.

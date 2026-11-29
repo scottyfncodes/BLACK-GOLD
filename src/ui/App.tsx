@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { formatClock, formatDate, type GameRuntime, type Snapshot, type Speed } from "../app/runtime";
 import type { Selection } from "../render/plate/map";
 import { wholeFeet } from "../sim";
@@ -81,8 +81,29 @@ function selectionName(snap: Snapshot, s: Selection): string | null {
   return s.kind === "section" ? "The line of section" : "The prospect";
 }
 
+/**
+ * The fixed clock's height, kept in `--clock-h` so the page can always scroll its last line clear of
+ * it: the clock grows when the status wraps or the rig line shows, and a fixed allowance let it
+ * cover the bottom of the notes on a phone.
+ */
+function useClockHeight() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--clock-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--clock-h"); };
+  }, []);
+  return ref;
+}
+
 export function App({ runtime }: { runtime: GameRuntime }) {
   const snap = useSnapshot(runtime);
+  const clockRef = useClockHeight();
   const [menuOpen, setMenuOpen] = useState(false);
   const [booksOpen, setBooksOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
@@ -164,7 +185,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
         <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={stake} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} />
       </aside>
 
-      <footer class="clock">
+      <footer class="clock" ref={clockRef}>
         <div class="clock-row">
           <div class="when">
             <span data-testid="date">{dateParts(snap.time)}</span>

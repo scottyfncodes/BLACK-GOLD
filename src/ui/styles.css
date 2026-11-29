@@ -70,7 +70,8 @@ body {
   flex-direction: column;
   min-height: 100dvh;
   background: var(--paper);
-  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  /* Room for the fixed clock: its measured height (App.tsx, useClockHeight), and a margin. Before it is measured, the old allowance. */
+  padding-bottom: calc(var(--clock-h, calc(150px + env(safe-area-inset-bottom))) + 16px);
 }
 
 .plate-head {

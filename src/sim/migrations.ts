@@ -11,6 +11,7 @@ import { emptyCrew } from "./company/crew";
 import { emptyLeaseBook, ROYALTY, termEnd, type LeaseBook } from "./company/leases";
 import { emptyProductionBook } from "./company/production";
 import { newHaulState, OLD_TERMS } from "./company/haul";
+import { contractorName } from "./rush/decide";
 import { RIG_BOOK, USED_RIG_PRICE } from "./company/bank";
 import { accountOf } from "./company/account";
 import type { OperationsState, Well } from "./operations";
@@ -275,7 +276,26 @@ export function v10ToV11(input: Record<string, unknown>): Record<string, unknown
   return world;
 }
 
-export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11 };
+/**
+ * v11 → v12: contractors' rigs (contract-market step 2). Every rival well still drilling was drilled
+ * without a rig; it keeps its schedule (grandfathered), and a contractor is put on it so that the
+ * field keeps the capacity it evidently had. The rig is freed by the well's end, as any rig is: no
+ * finishing time is stored. A world with no rival well drilling has no contractor yet.
+ */
+export function v11ToV12(input: Record<string, unknown>): Record<string, unknown> {
+  const world = structuredClone(input) as unknown as WorldState & Record<string, unknown>;
+  const ops = world.systems.operations as { rush?: { wells?: { id: string; status: string; spudAt: number }[]; next?: number; contractors?: unknown[]; waiting?: unknown[] } } | undefined;
+  const rush = ops?.rush;
+  const drilling = (rush?.wells ?? []).filter((w) => w.status === "drilling");
+  if (!rush || !drilling.length || rush.contractors) return world;
+  let next = rush.next ?? 1;
+  rush.contractors = drilling.map((w, k) => ({ id: `ct-${next++}`, name: contractorName(k), arrivedAt: w.spudAt, wellId: w.id }));
+  rush.next = next;
+  rush.waiting = [];
+  return world;
+}
+
+export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11, 11: v11ToV12 };
 
 /** Invariants a loaded world must hold beyond its shape. Returns a reason, or null. */
 export function worldProblem(world: WorldState): string | null {
