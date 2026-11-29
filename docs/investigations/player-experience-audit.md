@@ -1,5 +1,11 @@
 # Player-experience audit (after contract-market step 4)
 
+> **Review decisions (29 Nov 2026):**
+> - **Direction.** First oil should be the **inciting incident** of the campaign, not its climax. BLACK GOLD is ultimately about building an oil company and living through the transformation of the county and the industry, more than about discovering oil.
+> - **Spindletop.** The arrival of Spindletop in 1901 is a potentially major campaign milestone.
+> - **Two tracks.** The simulation roadmap and player-experience development are separate but coordinated tracks.
+> - **No implementation of this audit's recommendations yet.**
+>
 > **Status: FINDINGS ONLY.** Nothing was implemented as part of this audit. It is for review, so that the next development priorities can be set together.
 > - **Build:** production `6634840` (step 4), https://black-gold-sigma.vercel.app. The bundle was verified byte-identical to the audited local build.
 > - **Date:** 29 November 2026.

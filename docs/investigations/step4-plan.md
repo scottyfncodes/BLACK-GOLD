@@ -1,6 +1,6 @@
 # Step 4: the company hires drilling (plan and implementation record)
 
-> **Status: APPROVED (decisions §9 resolved) and implemented; the record is §10.** Steps 5–6 remain unapproved.
+> **Status: ACCEPTED (29 Nov 2026), including the deviation in §10.3** (no rig can be summoned before any contractor has come). The study's findings (§10.5–§10.6: pace, the larger Rush, churn, waiting) are preserved for later balancing and **must not be tuned** from the stress run. The record is §10. Steps 5–6 remain unapproved.
 > - **Starting point:** production `27a2052` (step 3, accepted). Step 3 is frozen as the regression and economic baseline (`tools/analysis/baselines/README.md`). Its balancing concerns are acknowledged and not tuned.
 > - **Context:**
 >   - `contract-market-plan.md` §1–§4 (information classes, I1–I8, F1–F5, the sequence);
