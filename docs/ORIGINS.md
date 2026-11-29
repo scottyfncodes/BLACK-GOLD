@@ -169,6 +169,20 @@ These are approved as design decisions. Implementation is **not** authorised: ea
    - No contractor gains a sealed outcome, or knowledge beyond what it could observe.
 8. **Business identities emerge from decisions.** Wildcatter, drilling contractor and integrated oil company are viable business identities that emerge through economic decisions, not explicit character classes.
 
+### Round 3 (29 Nov 2026; detail in `investigations/step5-plan.md` §10 and `investigations/player-experience-audit.md`)
+9. **First oil is the inciting incident of a campaign, not its climax.**
+   - BLACK GOLD is about building an oil company, and living through the transformation of the county and the industry.
+   - Spindletop (1901) is a potential major campaign milestone.
+10. **Contract drilling should become a legitimate standalone business strategy,** not merely a way to finance the company's own wells.
+11. **Historical design distinguishes:**
+    - anchored physical realities;
+    - historically timed external developments;
+    - emergent human outcomes.
+
+    The anchored mix is adopted for Spindletop as a principle (Big Hill a giant dome under quicksand; rotary drilling arriving c. 1900–01 for anyone to adopt; the great strike open to the player, a rival or the Lucas venture). **Not yet implemented.**
+12. **Progression runs from hands-on driller to oil company operator.** Delegation should eventually reduce repetitive manual work, not multiply the holes a player must manage.
+13. **The simulation roadmap and player-experience development are separate but coordinated tracks.**
+
 ### Design guardrails (recorded)
 - Equal economic constraints do not require equal simulation fidelity between the player and NPC participants.
 - The Driller origin must not become a guaranteed-profit loop, or a financially safer tutorial for the Operator path.

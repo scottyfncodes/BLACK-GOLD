@@ -146,7 +146,7 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - **Dependencies:** step 2.
 
 ### Step 4: the company hires drilling (was step 5; moved ahead by decision §7.4)
-> **Implemented** (decisions and record: `step4-plan.md` §9–§10).
+> **Accepted** (29 Nov 2026; decisions and record: `step4-plan.md` §9–§10).
 
 - **What:**
   - Any company may hire an NPC contractor's rig for its own well.
@@ -167,6 +167,8 @@ Each step must stand on its own: if the sequence stopped there, the game would s
 - **Dependencies:** steps 1–3.
 
 ### Step 5: the company sells drilling (lifeline retained)
+> **Approved** (29 Nov 2026; decisions D1–D8 and the product principles: `step5-plan.md` §10). Built on an explicit rig-and-job foundation first (D7).
+
 - **What:**
   - When a venture needs a rig and the company's rig is idle, its offer reaches the company (I5).
   - The company's rig drills the client's hole with the full engine (player fidelity). Costs are re-posted by well per the terms. Payment comes from the venture's capital, and may default.
