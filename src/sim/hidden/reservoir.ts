@@ -35,7 +35,8 @@ export interface FieldState {
   tanks: Record<string, Tank>;
   taps: Tap[];
   /** Rival wells' outcomes, decided by the ground at spud and kept here until they are known (M8b). */
-  pending: Record<string, { result: "oil" | "gas" | "dry"; depthFt: number }>;
+  /** Rival wells being drilled: what they will find, and whether the hole will be lost (step 3: who is paid for it depends on it). */
+  pending: Record<string, { result: "oil" | "gas" | "dry"; depthFt: number; lost?: boolean }>;
 }
 
 export const emptyField = (): FieldState => ({ tanks: {}, taps: [], pending: {} });

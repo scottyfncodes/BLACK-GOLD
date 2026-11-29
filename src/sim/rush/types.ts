@@ -49,6 +49,12 @@ export interface Contractor {
   arrivedAt: GameTime;
   /** The other operator's well its rig is on, or null when it stands idle, for hire. */
   wellId: string | null;
+  /**
+   * Step 3: when it shipped its rig out of the county, and why: for want of work ("slack", money in
+   * hand: it may come back when rigs are wanted) or with nothing left ("broke": its outfit sold).
+   * Absent or null while it is here. Public: a rig loaded at the depot, or sold, is seen.
+   */
+  left?: { at: GameTime; why: "slack" | "broke" } | null;
 }
 
 /** An operator that has taken a lease and is waiting for a rig to drill it. Public: the lease and the want are talked of. */

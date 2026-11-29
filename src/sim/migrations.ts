@@ -12,6 +12,7 @@ import { emptyLeaseBook, ROYALTY, termEnd, type LeaseBook } from "./company/leas
 import { emptyProductionBook } from "./company/production";
 import { newHaulState, OLD_TERMS } from "./company/haul";
 import { contractorName } from "./rush/decide";
+import { CONTRACT } from "./commercial/contracts";
 import { RIG_BOOK, USED_RIG_PRICE } from "./company/bank";
 import { accountOf } from "./company/account";
 import type { OperationsState, Well } from "./operations";
@@ -295,7 +296,29 @@ export function v11ToV12(input: Record<string, unknown>): Record<string, unknown
   return world;
 }
 
-export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11, 11: v11ToV12 };
+/**
+ * v12 → v13: contractors' money (contract-market step 3). Each contractor in the county starts its
+ * books with a newcomer's working money. A rival well being drilled was contracted before money
+ * passed: it is settled by the foot when it is done, its venture paying in full. Pending outcomes
+ * from before step 3 carry no "lost" mark, so such a hole is paid for its feet (as it would have been).
+ */
+export function v12ToV13(input: Record<string, unknown>): Record<string, unknown> {
+  const world = structuredClone(input) as unknown as WorldState & Record<string, unknown>;
+  const ops = world.systems.operations as { rush?: { wells?: { id: string; status: string; spudAt: number }[]; contractors?: { id: string; wellId: string | null }[] }; commercial?: Record<string, unknown> } | undefined;
+  const cs = ops?.rush?.contractors;
+  if (!ops || !cs?.length) return world;
+  const commercial = (ops.commercial ??= { rigsEnRoute: 0 }) as { books?: Record<string, unknown>; contracts?: Record<string, unknown> };
+  if (commercial.books) return world;
+  commercial.books = Object.fromEntries(cs.map((c) => [c.id, { cashCents: CONTRACT.arrivalCashCents, earnedCents: 0, spentCents: 0, jobs: 0, lostByFoot: 0, unpaidCents: 0, marginCents: 0 }]));
+  commercial.contracts = {};
+  for (const c of cs) {
+    const w = c.wellId ? ops.rush!.wells?.find((x) => x.id === c.wellId) : undefined;
+    if (w && w.status === "drilling") commercial.contracts[w.id] = { contractor: c.id, form: "footage", capitalCents: null, startedAt: w.spudAt };
+  }
+  return world;
+}
+
+export const MIGRATIONS: Readonly<Record<number, Migration>> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9, 9: v9ToV10, 10: v10ToV11, 11: v11ToV12, 12: v12ToV13 };
 
 /** Invariants a loaded world must hold beyond its shape. Returns a reason, or null. */
 export function worldProblem(world: WorldState): string | null {

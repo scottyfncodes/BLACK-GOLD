@@ -28,9 +28,10 @@ import { drawDay, drawWanted, emptyField, openTap, potentialToday } from "../hid
 import { baseRateCents, haulShare, newHaulState, nextFactor, nextTeams, railPoint, teamDaysPerBbl, worthHauling, type HaulState } from "../company/haul";
 import { LINE, lineCentsPerBbl, lineFor, lineOpen, PURCHASERS, worthALine, type GatheringLine } from "../company/purchaser";
 import { resolveRival } from "../hidden/rivals";
-import { chooseSite, contractorName, excitement, idleRig, OPERATORS, RIGS, RUSH, unmetDemand } from "../rush/decide";
+import { chooseSite, contractorName, excitement, idleRig, OPERATORS, present, RIGS, RUSH, unmetDemand, venturesPerDay } from "../rush/decide";
 import { emptyRush, rivalHolder, type Contractor, type PublicWell, type RivalWell, type WaitingVenture } from "../rush/types";
-import type { CommercialState } from "../commercial";
+import type { CommercialState, ContractorBooks } from "../commercial";
+import { affordableFt, CONTRACT, leaves, priorJobCents, settlement, termsFor, ventureCapitalCents } from "../commercial/contracts";
 import { ACCRUAL_UNITS, RATE_PERCENT, BORROW_STEP_CENTS, creditLimitCents, dayAccrual, emptyBank, RIG_RESALE, STRIKES_TO_FORECLOSE, USED_RIG_PRICE } from "../company/bank";
 import { CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, contractOffered, recoveryPaths, type Position } from "../company/recovery";
 import { candidatesFor, dayRateCents, emptyCrew, emptyRecord, type Driller, type DrillerRecord } from "../company/crew";
@@ -1226,11 +1227,12 @@ function rushDay(ctx: Ctx): void {
     if (r.wells.some((w) => w.surveyId === l.surveyId && w.operator === l.operator && (w.status === "drilling" || w.status === "oil")) || (r.waiting ?? []).some((v) => v.surveyId === l.surveyId && v.operator === l.operator)) l.until = now + RUSH.leaseDays * MINUTES_PER_DAY;
   }
   r.leases = r.leases.filter((l) => l.until > now);
-  giveUpWaiting(ctx);
-  hireIdleRigs(ctx);
-  sendForRig(ctx);
   const pw = publicWells(st);
   const heat = excitement(pw, now);
+  giveUpWaiting(ctx);
+  hireIdleRigs(ctx);
+  idleRigsDay(ctx, heat);
+  sendForRig(ctx);
   if (heat <= 0) return;
   if (r.wells.length + (r.waiting?.length ?? 0) >= RUSH.maxWells) return;
   if (ctx.random("rush:spud") >= Math.min(RUSH.maxPerDay, RUSH.perDay * heat)) return;
@@ -1263,12 +1265,18 @@ function spudRival(ctx: Ctx, v: WaitingVenture, rig: Contractor): void {
   const now = ctx.now;
   const n = r.wells.filter((w) => w.operator === v.operator).length + 1;
   const id = `rv-${r.next++}`;
-  const out = resolveRival(ctx.seed, v.x, v.y, ctx.random("rush:purse"), ctx.random("rush:luck"), ctx.random("rush:lost"));
+  // Step 3: the venture's money (the purse it always drew, now in dollars), and the terms the
+  // contractor's own money lets it offer; together they say how deep the hole can go.
+  const capitalCents = ventureCapitalCents(ctx.random("rush:purse"));
+  const books = booksOf(st, rig);
+  const form = termsFor(books.cashCents, capitalCents);
+  const out = resolveRival(ctx.seed, v.x, v.y, affordableFt(capitalCents, form), ctx.random("rush:luck"), ctx.random("rush:lost"));
+  (commercialOf(st).contracts ??= {})[id] = { contractor: rig.id, form, capitalCents: capitalCents - CONTRACT.derrickCents, startedAt: now };
   // When it will finish is hidden (it follows from the ground): only the scheduled event holds it.
   const well: RivalWell = { id, name: `${v.operator}'s No. ${n}`, operator: v.operator, surveyId: v.surveyId, x: v.x, y: v.y, spudAt: now, knownAt: null, status: "drilling", depthFt: null };
   r.wells.push(well);
   rig.wellId = id;
-  st.field.pending[id] = { result: out.result, depthFt: out.depthFt };
+  st.field.pending[id] = { result: out.result, depthFt: out.depthFt, lost: out.lost };
   ctx.schedule(now + out.days * MINUTES_PER_DAY, "rush.done", { id });
   const survey = surveyById(v.surveyId)?.name ?? "";
   tellNews(ctx, { event: "spud", wellId: id, name: well.name, operator: v.operator, surveyId: v.surveyId, x: v.x, y: v.y, depthFt: null, bbl: null, text: `${cap1(v.operator)} is putting up a derrick on the ${survey} survey, with ${rig.name}'s rig.` });
@@ -1313,6 +1321,68 @@ function sendForRig(ctx: Ctx): void {
   ctx.schedule(ctx.now + RIGS.railDays * MINUTES_PER_DAY, "rush.rigArrives", null);
 }
 
+/** The county's contractors' private affairs, made when first needed. */
+function commercialOf(st: OperationsState): CommercialState {
+  return (st.commercial ??= { rigsEnRoute: 0 });
+}
+
+const newBooks = (): ContractorBooks => ({ cashCents: CONTRACT.arrivalCashCents, earnedCents: 0, spentCents: 0, jobs: 0, lostByFoot: 0, unpaidCents: 0, marginCents: 0 });
+
+/** A contractor's books (a contractor from before step 3 starts with a newcomer's working money). */
+function booksOf(st: OperationsState, c: Contractor): ContractorBooks {
+  const books = (commercialOf(st).books ??= {});
+  return (books[c.id] ??= newBooks());
+}
+
+/** A rival well is done: the venture pays its contractor what the terms say, as far as its money goes. */
+function settle(ctx: Ctx, w: RivalWell, rig: Contractor, ft: number, lost: boolean): void {
+  const st = S(ctx);
+  const contracts = commercialOf(st).contracts ?? {};
+  const k = contracts[w.id];
+  if (!k) return;
+  delete contracts[w.id];
+  const days = Math.round((ctx.now - k.startedAt) / MINUTES_PER_DAY);
+  const { owedCents, costCents } = settlement(k.form, ft, days, lost);
+  const paid = k.capitalCents === null ? owedCents : Math.min(owedCents, k.capitalCents);
+  const b = booksOf(st, rig);
+  b.cashCents += paid - costCents;
+  b.earnedCents += paid;
+  b.spentCents += costCents;
+  b.marginCents += paid - costCents;
+  b.jobs++;
+  if (k.form === "footage" && lost) b.lostByFoot++;
+  if (paid < owedCents) {
+    b.unpaidCents += owedCents - paid;
+    tellNews(ctx, { event: "rig", wellId: null, operator: w.operator, surveyId: w.surveyId, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(w.operator)} could not pay ${rig.name} in full for ${w.name}.` });
+  }
+}
+
+/**
+ * A day for the rigs standing idle in the county: each costs its contractor a day's keep, and each
+ * contractor decides whether to wait for work or ship out (`leaves`): out of money, or with too
+ * little work in view for the waiting to pay, the last-come idle rigs first.
+ */
+function idleRigsDay(ctx: Ctx, heat: number): void {
+  const st = S(ctx);
+  const idle = (st.rush.contractors ?? []).filter((c) => present(c) && c.wellId === null);
+  if (!idle.length) return;
+  const rate = venturesPerDay(heat);
+  let turn = 0;
+  for (const c of idle) {
+    const b = booksOf(st, c);
+    b.cashCents -= CONTRACT.idleDayCents;
+    b.spentCents += CONTRACT.idleDayCents;
+    const expected = b.jobs > 0 ? Math.max(0, b.marginCents / b.jobs) : priorJobCents;
+    // Its turn for the next venture: after the idle rigs that came before it and are staying.
+    const why = leaves(b.cashCents, turn + 1, rate, expected);
+    if (!why) { turn++; continue; }
+    c.left = { at: ctx.now, why };
+    if (why === "slack") { b.cashCents -= CONTRACT.railCents; b.spentCents += CONTRACT.railCents; }
+    const text = why === "slack" ? `${cap1(c.name)} has shipped its rig out of Beaumont by rail: too little work in the field to wait for.` : `${cap1(c.name)} is done in the county: its money spent, its outfit is sold in Beaumont.`;
+    tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text });
+  }
+}
+
 /** A contractor's rig comes in by rail: it is for hire, and the longest-waiting venture takes it. */
 function rigArrives(ctx: Ctx): void {
   const st = S(ctx);
@@ -1320,9 +1390,21 @@ function rigArrives(ctx: Ctx): void {
   if (st.commercial && st.commercial.rigsEnRoute > 0) st.commercial.rigsEnRoute--;
   r.contractors ??= [];
   r.waiting ??= [];
-  const rig: Contractor = { id: `ct-${r.next++}`, name: contractorName(r.contractors.length), arrivedAt: ctx.now, wellId: null };
-  r.contractors.push(rig);
-  tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(rig.name)}'s rig has come in by rail to Beaumont, for hire.` });
+  // A contractor that shipped out for want of work, with money for the fare, is the first to come back.
+  const back = r.contractors.find((c) => c.left?.why === "slack" && booksOf(st, c).cashCents >= CONTRACT.railCents);
+  if (back) {
+    const b = booksOf(st, back);
+    b.cashCents -= CONTRACT.railCents;
+    b.spentCents += CONTRACT.railCents;
+    back.left = null;
+    back.arrivedAt = ctx.now;
+    tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(back.name)}'s rig has come back to Beaumont by rail, for hire.` });
+  } else {
+    const rig: Contractor = { id: `ct-${r.next++}`, name: contractorName(r.contractors.length), arrivedAt: ctx.now, wellId: null };
+    r.contractors.push(rig);
+    (commercialOf(st).books ??= {})[rig.id] = newBooks();
+    tellNews(ctx, { event: "rig", wellId: null, operator: null, surveyId: null, x: null, y: null, depthFt: null, bbl: null, text: `${cap1(rig.name)}'s rig has come in by rail to Beaumont, for hire.` });
+  }
   hireIdleRigs(ctx);
 }
 
@@ -1341,7 +1423,10 @@ function rushDone(ctx: Ctx, id: string): void {
   w.knownAt = ctx.now;
   // Its rig is free again: the longest-waiting venture hires it at once, or it stands idle, for hire.
   const rig = st.rush.contractors?.find((c) => c.wellId === w.id);
-  if (rig) rig.wellId = null;
+  if (rig) {
+    rig.wellId = null;
+    settle(ctx, w, rig, out.depthFt, out.lost ?? false);
+  }
   // The depth is the top of the pay, rounded to the foot: the well is opened a little into it, so
   // the tap finds the trap the well found rather than the rock just above it (M10 Stage 2: before,
   // about half of rival oil wells opened a private 63,000-bbl tank the geology does not hold).

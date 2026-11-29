@@ -43,6 +43,12 @@ export const OPERATORS = [
   "Ware, Dugat & Co.", "the Beaumont Pioneer Oil Co.",
 ] as const;
 
+/**
+ * How fast a hole is made, as every operator and contractor in Beaumont reckons it (and as the
+ * cheap resolution of other operators' holes makes them): rigging up, then feet a day. Calibrated.
+ */
+export const HOLE = { rigUpDays: 3, ftPerDay: 35 } as const;
+
 /** Contractors' rigs (contract-market step 2; estimated values, economy1890.ts). */
 export const RIGS = {
   /** Ventures must have waited this long for a rig before a contractor sends one to the county. */
@@ -71,10 +77,16 @@ export function unmetDemand(waiting: readonly WaitingVenture[], now: GameTime): 
   return waiting.length > 0 && now - waiting[0]!.since >= RIGS.demandDays * MINUTES_PER_DAY;
 }
 
-/** The first idle rig, in the order the contractors came (first come, first hired). */
+/** A contractor whose rig is in the county now (it has not shipped out). */
+export const present = (c: Contractor) => !c.left;
+
+/** The first idle rig in the county, in the order the contractors came (first come, first hired). */
 export function idleRig(contractors: readonly Contractor[]): Contractor | undefined {
-  return contractors.find((c) => c.wellId === null);
+  return contractors.find((c) => present(c) && c.wellId === null);
 }
+
+/** Ventures formed a day at the field's present excitement (the Rush's own rate). */
+export const venturesPerDay = (heat: number) => (heat <= 0 ? 0 : Math.min(RUSH.maxPerDay, RUSH.perDay * heat));
 
 /** How much the field draws operators now: strikes, fading with time, cooled by dry holes around them. */
 export function excitement(wells: readonly PublicWell[], now: GameTime): number {

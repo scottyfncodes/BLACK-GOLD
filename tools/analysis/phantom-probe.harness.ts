@@ -12,7 +12,7 @@ it("phantom probe", () => {
     for (const s of SURVEYS) for (const [px, py] of s.poly) for (const f of [0.2, 0.5, 0.8]) {
       const cx = s.poly.reduce((a, p) => a + p[0], 0) / s.poly.length, cy = s.poly.reduce((a, p) => a + p[1], 0) / s.poly.length;
       const x = cx + (px - cx) * f, y = cy + (py - cy) * f;
-      const out = resolveRival(seed, x, y, 1, 1, 0);
+      const out = resolveRival(seed, x, y, 2200, 1, 0);
       if (out.result !== "oil") continue;
       oil++;
       const hc = columnAt(g, x, y, Math.ceil(ftToM(2200))).find((iv) => iv.fluid === "oil" || iv.fluid === "gas")!;

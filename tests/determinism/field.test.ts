@@ -106,4 +106,9 @@ describe("the field's golden run (M8)", () => {
 // and taken up day 485 instead of 455. The ten-year run has no strike and is unchanged.
 // Then moved from "1bac88cc7b193b" by words alone: a second venture on a survey its operator already holds
 // is reported as wanting another well there, not as leasing it again (one news line; strip-probe identical).
-const GOLDEN_FIELD_HASH = "0a4993ff26fdf3";
+// Re-pinned on purpose for contract-market step 3 (from "0a4993ff26fdf3"): money passes. Ventures pay
+// contractors by the foot or by the day; idle rigs cost their keep, and contractors ship out when the
+// work in view no longer pays the waiting. Here two of four rigs leave on day 153 after one hole each, a
+// third on day 467 having lost three holes by the foot, the last on day 512; it comes back on day 1,490
+// when a venture has waited for a rig, and leaves again on day 1,540. 16 rival wells (3 oil).
+const GOLDEN_FIELD_HASH = "09304ceab92023";
