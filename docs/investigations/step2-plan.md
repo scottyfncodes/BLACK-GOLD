@@ -198,3 +198,39 @@ None of them is tuned to a target.
   - the line is laid on day 120 either way, and taken up on day 485, not 455.
 
 The measurements are in the PR.
+
+## 12. Measurements (paired against the frozen baselines)
+### The first hour (`tools/analysis/baselines/`, m7, 240 worlds × 4 profiles)
+- **F5 holds.** All **765 campaigns in which nobody struck oil are byte-identical** to the frozen baseline. The 131 that differ all had a strike.
+- **Solvency and production at three years: no change in any world, for any profile.**
+- **End capital rises a little for companies with oil.** Rivals arrive later and drill fewer wells at once, so they draw less of the company's pool sooner.
+
+| Profile | Mean change | 95% CI | Worlds better / worse |
+|---|---|---|---|
+| Informed | +$321 | $157–598 | 18 / 3 |
+| Disciplined | +$514 | $312–883 | 27 / 4 |
+| Omniscient | +$1,109 | $737–1,466 | 60 / 14 |
+
+### The Rush (`tools/analysis/step2.harness.ts`, the 95 strike worlds, five years, passive, before vs after)
+| Measure | Before (median, p10–p90) | After (median, p10–p90) |
+|---|---|---|
+| Rival wells in five years | 11 (6–29), mean 15.0 | 11 (6–31), mean 16.3 |
+| Rival oil wells | 1 (0–8) | 1 (0–7) |
+| Days from the strike to the first rival spud | 10 (2–25) | **54 (46–69)** |
+| Rival spuds in the first year | 9 (5–21) | 10 (5–23) |
+| Rival wells drilling at once (peak) | 5 (3–6) | 4 (2–6) |
+| Worlds with a purchaser's line | 71 | 69 |
+| Days to the first line opening | 63 (57–127) | 62 (57–156) |
+| Company worth at five years | $28,662 | $31,993 (better in 54 worlds, worse in 9, unchanged in 32) |
+
+**Rigs and waiting (after):**
+- **Rigs:** a median of 4 in the county (at most 12), all arriving within the first year. The same at two and five years: none leave until step 3.
+- **Waiting:** 912 ventures waited for a rig, a median of 36.5 days (p90 54, at most 81). At most 15 waited at once (median of the worlds' peaks: 4).
+- **Scarcity is real:** most ventures wait a month or more.
+- **No venture gave up:** no wait reached the 180-day patience.
+
+**The Rush does not collapse (F3).**
+- Every world still has one.
+- The number of rival wells is unchanged at the median; the mean is slightly higher, because the old cap of six at once is gone.
+- Lines come to about as many fields at about the same time.
+- What changes is the opening: rivals now come about seven weeks after a strike instead of days, because no contractor is in the county until rigs are sent for.
