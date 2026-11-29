@@ -1,6 +1,6 @@
 # M10, Oil Above Ground, and M10.0, the First Hour: plans and Stage 1 findings
 
-> **Status: M10a accepted; M10b (purchasers' gathering lines) built and validated (§8d), for the combined M10 review before M11.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
+> **Status: M10 closed (M10a and M10b accepted in the combined review; closeout findings in §8f). M11 is held until the combined review and the Origins discussion are complete.** Pits and tanks are deferred to the 1901 flush era (decided). Origins questions stay open (§8b); starting capital is unchanged.
 > Wildcatter → Producer → Industrialist → Oil Baron. First oil should begin a new loop, not end the old one.
 
 ---
@@ -938,7 +938,7 @@ That is the rule of capture, and nothing else.
 4. **Readability:**
    - Fixed in this pass: sediment was read as oil "held back", and the month's "made" counted barrels after the deduction.
    - Fixed in this pass: the lease panel's price omitted rival strikes.
-   - Left: the purchaser's line is fine and small at county scale.
+   - Left at M10b: the purchaser's line was fine and small at county scale. Fixed in the closeout (§8f.2).
 5. **Historical compromises:** the purchaser buys at the railhead price; its judging criteria, reach, upkeep and the lease premium are estimates or calibrations, named as such in `economy1890.ts`.
 6. **Income:** M10b raises a producer's five-year net oil income by +23.5% (passive) and +11.4% (with offsets) over the original rule, as decided, with no rebalancing elsewhere. Production also ends sooner: fields drain in months, and all lines were taken up within five years.
 
@@ -977,8 +977,98 @@ See §8e.
   - After capping, a year passes in a few Skips with at most one choice.
   - Cash rose to $42,237 by the first September, with little to spend it on.
   - This is the gap M11's rigs and the Origins questions are for, not M10.
-- **The purchaser's line is small at county scale.**
+- **The purchaser's line was small at county scale.** Fixed in the closeout (§8f.2).
 - **Fixed during the pass:** sediment read as oil held back, and "made" counted after the deduction.
+
+---
+
+## 8f. M10 closeout
+
+Done after the combined review. Scope is narrow: no new transportation mechanics and no parameter changes. Harness: `tools/analysis/m10-closeout.harness.ts`, run on the same 95 matched strike worlds as §8d (240 seeds sampled), five years from the strike.
+
+### 8f.1 Land speculation around purchasers' lines
+**The test:**
+- Once a line opens, the company leases the free survey nearest the line's field end (within its reach) at the asking terms.
+- It drills there, and is compared with the same world left alone.
+- The truth sealed from the player is used only to explain outcomes, never to choose the site.
+
+**Results:**
+
+| | Worlds |
+|---|---|
+| A line opened | 71 |
+| No free land within reach (rivals or the company already held it) | 28 |
+| Could not lease or spud | 1 |
+| Speculated | 42 |
+
+Outcomes of the 42 speculations:
+- **Struck oil: 9 of 42 (21%).** The other 33 were dry, abandoned or given up.
+- **Change in five-year company worth:**
+  - median −$1,822;
+  - mean +$251;
+  - range −$11,008 to +$23,995;
+  - **34 of 42 lost money.**
+- The line's lease premium was asked on 28 of the 42 surveys; the median bonus was $508.
+
+**Other channels checked in the code:**
+- Land cannot be sold.
+- `lease.release` refunds nothing.
+- The bank does not count leases.
+- A line raises the asking price of *unleased* land only; land already held gains nothing.
+
+So land near a line can pay only by drilling it, which carries the full geological risk.
+
+**Finding:** legitimate speculation, not a broken incentive. It is a high-variance bet: usually a loss, sometimes a large win. Nothing in it is repeatable or risk-free.
+
+### 8f.2 Line visibility at normal map zoom
+- **Before:** the line was a hairline double rule, easily lost among the survey lines and roads at county scale.
+- **Now** (commit `cadca4c`), at every scale:
+  - a banded pipe: ink rules, a paper core and joint ticks, unlike any road or the railroad;
+  - dashed while it is being laid;
+  - its reach shown as a tinted ring with a dotted edge;
+  - a ringed dot at the field end;
+  - labelled "pipe line" along it at county scale, and with the purchaser's name at field scale.
+- **Verified on production:** iPhone 13 screenshot at the default zoom.
+- **Known blemish:** on a short line near Beaumont, the rotated label can touch the town's lettering. It is left as is. The map has no general label-collision pass, and adding one is outside this closeout.
+
+### 8f.3 Why every line was taken up within five years
+**The question:** does the model's field economics drive this, or does the take-up rule fire too early (3,000 bbl a month, 3 slow months)?
+
+**What was measured** at each take-up, from the truth (analysis only):
+- the oil left in the tanks the line's reach draws on;
+- the open flow those wells could still make;
+- the month's runs.
+
+**Counterfactual:** a much gentler keep rule (1,000 bbl a month, 6 slow months), set in the harness only.
+
+| 79 lines (base rule) | Median | Interquartile range | Worst case |
+|---|---|---|---|
+| Days from opening to take-up | 256 | 199–315 | 533 |
+| Oil left in the tanks in reach, as a share of the original | 1.6% | 0.5–3.2% | 14.7% |
+| Open flow left in reach (bbl/day, all wells) | 29 | | 86 |
+| The last month's runs (bbl) | 1,030 | | all below 3,000 |
+
+**With the gentler rule:**
+- Lines last a median of 411 days, and every one is still taken up within five years.
+- They leave 0.3% of the oil.
+- The company's five-year worth changes by:
+  - median +$2;
+  - mean +$74;
+  - at most +$1,153;
+  - never negative.
+
+**Finding:** natural field economics, not an aggressive abandonment calibration.
+- By the time a line is taken up, its wells have drawn down 85–99.5% of the oil in reach and flow a few dozen barrels a day between them.
+- Lines go because the fields drain within about a year. The fields drain that fast because of the frozen reservoir model (open, a median strike well halves its tank in about 99 days; §0). M10 removed the old 150 bbl/day cap, which had masked this.
+- The take-up parameters barely matter to the company. **No parameter change is recommended.**
+
+**Observation only, not a proposal:** historical fields of the 1890s had long, low "stripper" tails that lasted years. The game's fields have almost none. That is a property of the frozen reservoir model, and of the passive-production concern below. It is noted for the Origins and later discussions.
+
+### 8f.4 Decisions recorded from the combined M10 review
+- Pipeline use is accepted as the economically dominant choice wherever a line is available. The meaningful decisions are lease selection, geography and field development, from which purchasers' infrastructure emerges. No pipeline-versus-wagon trade-off is to be manufactured.
+- Research into purchaser-specific prices and contracts is deferred until a broader purchasing or market system warrants it.
+- The documented provisional calibrations and historical abstractions are retained. No further economic tuning without evidence of a problem; the closeout found none.
+- PLAYCRAFT's finding on passive production and accumulated wealth is accepted as the primary gameplay concern going forward. It is not addressed in M10.
 
 ---
 
@@ -987,6 +1077,8 @@ See §8e.
 2. **Purchaser criteria and the lease premium** are estimates and calibrations. Accept them as provisional, or tune them, with the evidence noted.
 3. **The PLAYCRAFT findings** (§8e): production is watched rather than played after a line opens, and cash accumulates with little to spend it on. That points to M11's rigs and the Origins questions, not to M10.
 4. **M11** waits on this review, as decided.
+
+All four were decided in the combined review; see §8f.4. M11 is held until the Origins discussion as well.
 
 ---
 
