@@ -9,7 +9,8 @@
  *
  * Nothing new is stored. The model is read from the fields that already hold the answer:
  * `bank.rigOwned`, `contract` (the fixed contract lifeline), `well` (the company's hole: on its
- * own rig, or since step 4 on a hired one) and `well.pullingUntil`. Saves, goldens and play are
+ * own rig, or since step 4 on a hired one), `well.pullingUntil` and, since step 5, `client` (a
+ * venture's hole the company's rig drills under contract). Saves, goldens and play are
  * unchanged.
  *
  * Two things are kept apart, as they are in the world:
@@ -27,7 +28,9 @@ export type Job =
   /** Pulling casing from the company's last hole. */
   | { kind: "pulling"; wellId: string; until: number }
   /** Out on the fixed contract (the lifeline, company/recovery.ts). */
-  | { kind: "contract"; until: number };
+  | { kind: "contract"; until: number }
+  /** Step 5: drilling a venture's hole under contract. */
+  | { kind: "client"; wellId: string };
 
 export interface CompanyRig {
   /** The company's one rig. */
@@ -42,6 +45,15 @@ export const inProgress = (w: Well | null | undefined): w is Well =>
 /** The company's hole in progress, on its own rig or a hired one; null when none is. */
 export const activeHole = (st: OperationsState): Well | null => (inProgress(st.well) ? st.well : null);
 
+/** Step 5: the venture's hole the company's rig is drilling, if one is in progress. */
+export const clientHole = (st: OperationsState): Well | null => (inProgress(st.client?.hole) ? st.client!.hole : null);
+
+/**
+ * The hole the engine works now: a venture's under contract, or the company's own (on its rig or a
+ * hired one). At most one is in progress at a time.
+ */
+export const workedHole = (st: OperationsState): Well | null => clientHole(st) ?? activeHole(st);
+
 /** The company's last hole whose casing is being pulled, if any. */
 export const pulling = (st: OperationsState): Well | null => (st.well?.pullingUntil ? st.well : null);
 
@@ -53,6 +65,8 @@ export function rigJob(st: OperationsState): Job {
   if (st.contract) return { kind: "contract", until: st.contract.until };
   const p = pulling(st);
   if (p) return { kind: "pulling", wellId: p.id, until: p.pullingUntil! };
+  const c = clientHole(st);
+  if (c) return { kind: "client", wellId: c.id };
   const h = activeHole(st);
   if (h && !h.hired) return { kind: "own", wellId: h.id };
   return { kind: "idle" };

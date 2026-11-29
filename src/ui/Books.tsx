@@ -68,6 +68,7 @@ const HEADS: Record<Category, string> = {
   operating: "Crew",
   production: "Oil",
   bank: "The bank",
+  contracting: "Contract drilling",
 };
 
 /** Whole dollars and cents, as a bookkeeper writes them. */

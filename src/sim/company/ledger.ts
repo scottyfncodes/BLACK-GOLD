@@ -28,10 +28,12 @@ export type Account =
   | "interest"
   | "loan"
   /** Step 4: money set aside with a contractor for a hole, until the hole is settled. */
-  | "deposit";
+  | "deposit"
+  /** Step 5: what ventures pay the company for drilling their holes. */
+  | "contracting";
 
 /** What an entry is about, for the ledger book's grouping. */
-export type Category = "opening" | "lease" | "fieldwork" | "drilling" | "equipment" | "operating" | "production" | "bank";
+export type Category = "opening" | "lease" | "fieldwork" | "drilling" | "equipment" | "operating" | "production" | "bank" | "contracting";
 
 export interface Line {
   account: Account;
