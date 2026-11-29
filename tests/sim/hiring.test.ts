@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEngine, GAME_SYSTEMS, MINUTES_PER_DAY, operationsOf, recoveryPaths, positionOf, type Command, type WorldState } from "../../src/sim";
+import { createEngine, GAME_SYSTEMS, MINUTES_PER_DAY, toCalendar, operationsOf, recoveryPaths, positionOf, type Command, type WorldState } from "../../src/sim";
 import { CONTRACT, depositLimits, MIN_DEPOSIT_CENTS, paceFtPerDay, termsForFt } from "../../src/sim/commercial/contracts";
 import { balance, post, dollarsToCents } from "../../src/sim/company/ledger";
 import { v13ToV14 } from "../../src/sim/migrations";
@@ -204,5 +204,33 @@ describe("schema 14 migration", () => {
     const w = { seed: "0000000000b10005", systems: { operations: { rush: { contractors: [{ id: "ct-3", wellId: null }] } } } };
     const out = v13ToV14(w) as unknown as { systems: { operations: { rush: { contractors: { driller: unknown }[] } } } };
     expect(out.systems.operations.rush.contractors[0]!.driller).toEqual(contractorDriller("0000000000b10005", "ct-3"));
+  });
+});
+
+describe("foreclosure (step 5's fix to a step 4 behaviour)", () => {
+  it("the bank seizes the company's own rig, not the contractor's: a hired hole drills on", () => {
+    const w = idleRigWorld();
+    // Late in a month, with a rig still idle: the month's end comes while the hired hole is drilling.
+    for (let d = 0; d < 400 && !(toCalendar(w.time).day >= 26 && (raw(w).rush.contractors ?? []).some((c) => !c.left && c.wellId === null)); d++) engine.advance(w, w.time + DAY);
+    const rig = idleContractor(w);
+    expect(rejected(cmd(w, "hire.engage", { ...OFFSET, contractorId: rig.id, depositCents: 70_000 }))).toBeUndefined();
+    const hole = raw(w).well!;
+    expect(hole.hired?.contractor).toBe(rig.id);
+    // One strike already, and this month's interest more than the company has: the bank forecloses at the month's end.
+    const o = raw(w);
+    o.bank.strikes = 1;
+    o.bank.accrued = (Math.max(0, balance(o.ledger, "cash")) + 1_000_000) * 36_500;
+    // To the month's end, an hour at a time, noting whether the hole was still being drilled when the bank came.
+    let goingWhenSeized = false;
+    for (let h = 0; h < 40 * 24 && o.bank.rigOwned; h++) {
+      const going = ["rigging", "drilling", "stuck"].includes(o.well!.status);
+      engine.advance(w, w.time + 60);
+      if (!o.bank.rigOwned) goingWhenSeized = going;
+    }
+    expect(o.bank.rigOwned).toBe(false);
+    expect(goingWhenSeized).toBe(true);
+    // The hired hole was not abandoned by the seizure (it ends, if it has ended, for its own reasons).
+    expect(raw(w).well!.id).toBe(hole.id);
+    expect(raw(w).well!.outcome ?? "").not.toMatch(/seized/);
   });
 });
