@@ -38,9 +38,8 @@
  */
 import { it } from "vitest";
 import { appendFileSync } from "node:fs";
-import { activeLease, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, type WorldState } from "../../src/sim";
+import { activeLease, gameEngine, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
-import { balance } from "../../src/sim/company/ledger";
 import { generateGeology, columnAt } from "../../src/sim/geology/truth/model";
 import { runningProfile, RUN_STEP_FT } from "../../src/sim/hidden/quicksand";
 
@@ -103,14 +102,6 @@ function drillOut(w: WorldState, quitBelowFt: number): "oil" | "other" {
 
 
 
-type Rig = { id: string; arrivedAt: number; wellId: string | null; left?: { at: number; why: string } | null };
-type Books = { cashCents: number; earnedCents: number; spentCents: number; jobs: number; lostByFoot: number; unpaidCents: number; marginCents: number };
-type Commercial = { books?: Record<string, Books>; contracts?: Record<string, { form: string }> };
-const commercialOf = (w: WorldState) => (w.systems.operations as unknown as { commercial?: Commercial }).commercial;
-type Venture = { id: string; since: number };
-type Rush = { wells: { id: string; status: string; spudAt: number }[]; contractors?: Rig[]; waiting?: Venture[] };
-const rushOf = (w: WorldState) => (operationsOf(w).rush as unknown as Rush);
-const worth = (w: WorldState) => { const l = (w.systems.operations as unknown as { ledger: Parameters<typeof balance>[0] }).ledger; return (balance(l, "cash") + balance(l, "loan")) / 100; };
 
 
 type WellS = { id: string; status: string; depthFt: number; spudAt: number; busy: { op: string } | null; outcome?: string; strings: unknown[]; fishCount: number };
