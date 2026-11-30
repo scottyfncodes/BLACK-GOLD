@@ -119,7 +119,9 @@ test("the driller can be engaged while the derrick is going up", async ({ page }
   await page.getByTestId("driller").click();
   await expect(page.getByTestId("driller")).toContainText("Driller ready");
   await page.getByRole("dialog", { name: /The rig/ }).getByRole("radio", { name: "16×" }).click();
-  await expect.poll(async () => (await snap(page)).status, { timeout: 20_000 }).toContain("The driller is making hole");
+  // Once the derrick is up, he makes hole: read from the well, not from the status line, which the next event
+  // (a bailing, a sample) overwrites within moments at 16×.
+  await expect.poll(async () => { const w = (await snap(page)).ops.well!; return w.auto && w.status !== "rigging" && w.depthFt > 15; }, { timeout: 20_000 }).toBe(true);
 });
 
 test("review scenario: broke with the rig after a dry hole, the books offer contract work and the company recovers", async ({ page }) => {
