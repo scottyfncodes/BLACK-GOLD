@@ -377,6 +377,8 @@ A hired hole is not a job of the company's rig.
 | PLAYCRAFT | Not applicable to this flow: it plays from the opening, and offers come only months after a strike. The flow is covered by the e2e test and by screenshots reviewed on phone and desktop |
 
 ### 12.7 Unresolved
+> **Step 5.1** (`step5.1-validation.md`) has since examined the pace, the period practice and the interlock. The footage profitability above is **invalidated by pace** (§4 there); the other findings stand as qualified there.
+
 - Historical contract practice: who furnished the derrick and casing (D3 **[OPEN]**); payment terms and credit (ventures here pay at completion from their own money).
 - Which drilling pace is right (D6).
 - The hired-hole interlocks with the fixed contract and selling the rig (§12.2.4).
