@@ -35,7 +35,7 @@ async function tapKm(page: Page, x: number, y: number) {
 }
 
 async function waitForReturn(page: Page) {
-  await page.getByRole("radio", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "Carry on" }).click();
   await expect.poll(async () => (await snap(page)).knowledge.task, { timeout: 15_000 }).toBeNull();
 }
 

@@ -37,7 +37,7 @@ async function spud(page: Page) {
 }
 
 async function skipUntilPaused(page: Page) {
-  await page.getByRole("radio", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "Carry on" }).click();
   await expect.poll(async () => (await snap(page)).speed, { timeout: 15_000 }).toBe("paused");
 }
 

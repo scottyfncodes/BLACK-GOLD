@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { post } from "../../src/sim/company/ledger";
 import { CAMPAIGN_START, gameEngine, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, type Driller, type WorldState } from "../../src/sim";
 import { candidatesFor } from "../../src/sim/company/crew";
 import { abilityOf } from "../../src/sim/hidden/drillers";
@@ -49,8 +50,12 @@ function extremes(seed: string): { good: Driller; poor: Driller } {
  * `drillOn`, counsel to quit is declined: the well is drilled out, to measure drilling skill
  * over the same holes (money sense is a separate, independent trait).
  */
-function play(seed: string, at: { x: number; y: number }, man: Driller | null, drillOn = false) {
+function play(seed: string, at: { x: number; y: number }, man: Driller | null, drillOn = false, fixtureCents = 0) {
   const w = gameEngine.createWorld(seed, CAMPAIGN_START);
+  if (fixtureCents) {
+    const ledger = (w.systems.operations as unknown as { ledger: Parameters<typeof post>[0] }).ledger;
+    post(ledger, w.time, "opening", "Test fixture (step 5.2): money to drill the hole out", [{ account: "cash", cents: fixtureCents }, { account: "equity", cents: -fixtureCents }]);
+  }
   if (man) (w.systems.operations as unknown as { crew: { driller: Driller } }).crew.driller = man;
   cmd(w, "lease.take", { surveyId: surveyAt(at.x, at.y)!.id, offer: "asking" });
   const cash0 = ops(w).cash;
@@ -73,19 +78,24 @@ describe("balance (seeded)", () => {
   it("a capable driller costs less per foot and gets stuck less than a poor one, across grounds", () => {
     let goodCost = 0, poorCost = 0, goodFeet = 0, poorFeet = 0, goodStuck = 0, poorStuck = 0;
     let n = 0;
-    for (let i = 0; i < 30 && n < 10; i++) {
+    // Step 5.2: thirty grounds, not ten. At the calibrated pace Sundays and breakdowns (which no skill
+    // shortens) and the better man's wage over more days narrow his edge (about 5% a foot over 40 grounds,
+    // 8% before), and ten grounds no longer resolve it: one or two early lost holes decide them.
+    for (let i = 0; i < 90 && n < 30; i++) {
       const seed = seedN(i);
       const at = bestOil(seed);
       if (!at) continue;
       n++;
       const { good, poor } = extremes(seed);
-      const g = play(seed, at, good, true), p = play(seed, at, poor, true);
+      // Step 5.2: at the calibrated pace $1,500 runs out short of the pay, the better man deeper, so the two
+      // would not drill the same holes; a TEST FIXTURE gives both the money to drill them out (no rule changed).
+      const g = play(seed, at, good, true, 400_000), p = play(seed, at, poor, true, 400_000);
       goodCost += g.cost; goodFeet += g.feet; goodStuck += g.stuck;
       poorCost += p.cost; poorFeet += p.feet; poorStuck += p.stuck;
     }
     expect(goodCost / goodFeet).toBeLessThan(poorCost / poorFeet);
     expect(goodStuck / goodFeet).toBeLessThan(poorStuck / poorFeet);
-  }, 240_000);
+  }, 900_000);
 
   it("PR #5's recovery requirement: a first well that ran out of money leads to a second well", () => {
     let failed = 0, recovered = 0;

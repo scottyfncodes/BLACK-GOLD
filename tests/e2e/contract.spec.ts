@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { gameEngine } from "../../src/sim";
+import { strikeCapped } from "../fixtures/strike";
+import { loadWorld } from "./world";
 
 /**
  * Contract-market step 5, through the UI on phone and desktop: after the company's strike it puts its
@@ -7,14 +10,13 @@ import { expect, test, type Page } from "@playwright/test";
  * well, the company's crew on the line, and no pipe of the venture's to order; the hole ends and is
  * settled. The same world as rush.spec.ts.
  */
-const SEED = "0000000000b10005";
-const STRIKE = { surveyId: "A-121-7-5", x: 19.5791, y: 11.4509 };
 
 type Snap = {
   speed: string;
   ops: {
     well: { status: string; outcome?: string } | null;
     crew: { pending: { id: number; kind: string } | null };
+    production: { producers: unknown[] };
     contracting: { forHire: { form: string } | null; offer: { principal: { name: string }; operator: string } | null; client: { hole: { status: string }; settled: { owedCents: number; paidCents: number } | null } | null };
   };
 };
@@ -29,22 +31,11 @@ async function skipOnce(page: Page) {
 
 test("the company's rig goes out for hire; a venture's man asks for it by name; the company takes the job and drills the venture's well", async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto("/");
-  await expect(page.getByTestId("date")).toBeVisible();
-  await rt(page, (g, s: string) => g.newCampaign(s), SEED);
-  await expect(page.getByTestId("map")).toHaveAttribute("data-view", /,/);
-  for (const [type, payload] of [["crew.orders", { authority: "judgement", budgetCents: 100_000 }], ["lease.take", { surveyId: STRIKE.surveyId, offer: "asking" }], ["rig.spud", { x: STRIKE.x, y: STRIKE.y }], ["rig.auto", { on: true }]] as const) {
-    expect(await rt(page, (g, a: [string, unknown]) => g.command(a[0], a[1]), [type, payload])).toBeNull();
-  }
-  for (let i = 0; i < 80; i++) {
-    const s = await snap(page);
-    if (s.ops.well?.status === "gusher" || s.ops.well?.status === "dry") break;
-    if (s.ops.crew.pending) await rt(page, (g, p: { id: number; kind: string }) => g.command(p.kind === "quit" || p.kind === "decide" ? "crew.decline" : "crew.accept", { id: p.id }), s.ops.crew.pending);
-    if (s.ops.well?.status === "stuck") await rt(page, (g) => g.command("rig.fish", {}));
-    await skipOnce(page);
-  }
+  // Step 5.2: the strike is drilled and capped by the sim with the shared test fixture (tests/fixtures/strike.ts:
+  // at the calibrated pace the company of the script cannot pay to cap it unaided), then loaded as a save.
+  await loadWorld(page, strikeCapped(gameEngine));
   expect((await snap(page)).ops.well!.outcome).toMatch(/^OIL/);
-  expect(await rt(page, (g) => g.command("bank.borrow", { cents: 5_000 }) ?? g.command("prod.cap", {}))).toBeNull();
+  expect((await snap(page)).ops.production.producers.length).toBe(1);
   await page.keyboard.press("Escape");
   // Months pass until the Rush brings other operators; the notes then offer the rig for hire.
   for (let i = 0; i < 12; i++) {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fundedCampaign, loadWorld } from "./world";
 
 /**
  * M9a-0 through the UI on phone and desktop: a hole that makes no footage. The driller, trusted
@@ -17,16 +18,15 @@ const snap = (page: Page) => rt(page, (g) => g.snapshot());
 
 test("a hole that makes no footage: he says so, names what could be tried, and asks; plugging it ends the hole", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/");
-  await expect(page.getByTestId("date")).toBeVisible();
-  await rt(page, (g, s: string) => g.newCampaign(s), SEED);
-  await expect(page.getByTestId("map")).toHaveAttribute("data-view", /,/);
+  // Step 5.2: a company with money to stay with the hole (as tests/sim/stalled.test.ts): at the calibrated pace
+  // $1,500 runs out before the hole stands still in the running sand (tests/e2e/world.ts).
+  await loadWorld(page, fundedCampaign(SEED, 300_000));
   for (const [type, payload] of [["crew.orders", { authority: "judgement", budgetCents: 100_000 }], ["lease.take", { surveyId: SITE.surveyId, offer: "asking" }], ["rig.spud", { x: SITE.x, y: SITE.y }], ["rig.auto", { on: true }]] as const) {
     expect(await rt(page, (g, a: [string, unknown]) => g.command(a[0], a[1]), [type, payload])).toBeNull();
   }
   // Play on, answering him as an owner would (pipe yes; the money, drill on), until he says the hole is making no hole.
   let stalled = false;
-  for (let i = 0; i < 40 && !stalled; i++) {
+  for (let i = 0; i < 60 && !stalled; i++) {
     await rt(page, (g) => g.setSpeed("skip"));
     await expect.poll(async () => (await snap(page)).speed, { timeout: 15_000 }).toBe("paused");
     const p = (await snap(page)).ops.crew.pending;
@@ -40,7 +40,8 @@ test("a hole that makes no footage: he says so, names what could be tried, and a
   const card = page.getByTestId("advice").first();
   await expect(card).toBeVisible();
   await expect(card).toContainText(/made no hole/);
-  await expect(card).toContainText(/as fast as we bail it|keeps running back in/);
+  // (The three ways he puts it, by how fast the sand runs in: judgement.ts.)
+  await expect(card).toContainText(/as fast as we bail it|keeps running back in|fills as fast as we clean it/);
   await expect(card).toContainText(/could still be driven|nothing smaller to drive/);
   await expect(card).toContainText(/I'd plug it/);
   await expect(card.getByTestId("advice-no")).toHaveText("Keep bailing");

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fundedCampaign, loadWorld } from "./world";
 
 /**
  * M9a through the UI on phone and desktop: after a hole goes through the rock under Big Hill to the
@@ -6,8 +7,10 @@ import { expect, test, type Page } from "@playwright/test";
  * company makes of it (tight rock: it tells nothing of the flanks), and what is not known. No
  * coordinates, no marker, no score. A world whose crest rock is tight (found by playing it).
  */
-const SEED = "000000000014077d";
-const HILL = { surveyId: "A-154-3-4", x: 14.769337273044602, y: 12.563790262196438 };
+// Step 5.2: at the calibrated pace the crest hole of the world used before (000000000014077d) no longer
+// reaches the salt; this world's does (found by playing it with tools/analysis, as before).
+const SEED = "00000000000ad889";
+const HILL = { surveyId: "A-186-7-3", x: 18.469660175120985, y: 8.811192896082435 };
 
 type Snap = { speed: string; ops: { well: { status: string } | null; crew: { pending: { id: number; kind: string } | null } } };
 type Runtime = { snapshot(): Snap; newCampaign(s: string): Promise<void>; command(t: string, p: unknown): string | null; setSpeed(s: string): void };
@@ -31,10 +34,8 @@ async function tapKm(page: Page, x: number, y: number) {
 
 test("the case for a rise: seen, what we make of it, and what is not known", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("/");
-  await expect(page.getByTestId("date")).toBeVisible();
-  await rt(page, (g, s: string) => g.newCampaign(s), SEED);
-  await expect(page.getByTestId("map")).toHaveAttribute("data-view", /,/);
+  // Step 5.2: the crest is drilled out to the salt; $1,500 no longer gets it there (tests/e2e/world.ts).
+  await loadWorld(page, fundedCampaign(SEED, 150_000));
   // Before any hole: the rise is on the map, and nothing is read into it.
   await tapKm(page, HILL.x, HILL.y);
   const before = page.getByTestId("rise-case");

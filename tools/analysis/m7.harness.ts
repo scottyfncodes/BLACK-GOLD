@@ -20,7 +20,7 @@
 import { it } from "vitest";
 import { appendFileSync } from "node:fs";
 import * as sim from "../../src/sim";
-import { CAMPAIGN_START, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, type Evidence, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, STARTING_CASH, type Evidence, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 import { JEFFERSON_1890, projectKm } from "../../src/content/geography/jefferson1890";
 // Truth: for measurement and the Omniscient bound only.
@@ -449,7 +449,7 @@ function campaign(seed: string, prof: Profile) {
     holes: all.map((x) => { const pay = truthPay(seed, x.x, x.y); return { id: x.id, dry: x.status === "dry", barren: pay === null, gapFt: pay === null ? null : Math.round(pay - x.depthFt) }; }),
     capFailed: rec.capFailed,
     // M10.0: the first hour, beyond solvency.
-    firstHour: { commands: tally.commands, byType: tally.byType, firstSpudDay, idleToEnd, producingWaitDays: waitDays, cashAt6moAfterOil: cashAt6mo, canFundSecondWell: cashAt6mo !== null && cashAt6mo >= 1_500, contracts: tally.byType["company.contract"] ?? 0, paidBackers: paidBackers / 100, called, startCash: START_CASH ?? 1500, syndicate: SYNDICATE },
+    firstHour: { commands: tally.commands, byType: tally.byType, firstSpudDay, idleToEnd, producingWaitDays: waitDays, cashAt6moAfterOil: cashAt6mo, canFundSecondWell: cashAt6mo !== null && cashAt6mo >= 1_500, contracts: tally.byType["company.contract"] ?? 0, paidBackers: paidBackers / 100, called, startCash: START_CASH ?? STARTING_CASH, syndicate: SYNDICATE },
   };
 }
 

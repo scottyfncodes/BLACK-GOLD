@@ -69,7 +69,9 @@ describe("cable-tool drilling", () => {
       return operationsOf(w).well!.depthFt;
     };
     const feel = run("feel"), over = run("overfeed");
-    expect(feel).toBeGreaterThan(20);
+    // Twelve hours by hand, never bailed: about 19 ft at the step 5.2 rates (Carll's best 24 hours, bailing
+    // included, were 60–101 ft); about 40 before. The comparison below is the point of the test.
+    expect(feel).toBeGreaterThan(15);
     expect(feel).toBeGreaterThan(over * 1.3);
   });
 
@@ -96,8 +98,9 @@ describe("cable-tool drilling", () => {
       const site = oilSite(seed);
       if (!site) continue;
       const w = rigged(seed, site);
+      // (Step 5.2 gave this test fixture capital while the purse was $1,500; P0's $2,500 reaches the pay unaided.)
       cmd(w, "rig.auto", { on: true });
-      for (let d = 0; d < 80; d++) {
+      for (let d = 0; d < 120; d++) {
         gameEngine.advance(w, w.time + MINUTES_PER_DAY);
         const well = operationsOf(w).well!;
         if (well.status === "stuck") cmd(w, "rig.fish");

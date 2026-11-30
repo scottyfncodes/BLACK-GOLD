@@ -1,4 +1,4 @@
-import { CAMPAIGN_START, gameEngine, knowledgeOf, operationsOf, positionOf, printedMap, recoveryPaths, type OperationsView, type RecoveryPath, startOfNextMonth, toCalendar, type Json, type KnowledgeView, type PrintedMap, type Seed, type SimEvent, type WorldState } from "../sim";
+import { CAMPAIGN_START, gameEngine, knowledgeOf, operationsOf, positionOf, printedMap, reckoningFor, recoveryPaths, type OperationsView, type Reckoning, type RecoveryPath, startOfNextMonth, toCalendar, type Json, type KnowledgeView, type PrintedMap, type Seed, type SimEvent, type WorldState } from "../sim";
 import { createSave, decodeSave, encodeSave, SaveError, type SaveFile } from "./save/format";
 import { gunzip, gzip } from "./save/gzip";
 import { autosaveId, saveStore, type SaveSummary } from "./save/store";
@@ -22,7 +22,9 @@ export const SPEED_RATE: Record<Speed, number> = {
 };
 
 /** At the rig, time runs slower so the driller's rhythm is playable: 1× is ten minutes a second. */
-export const RIG_RATE: Record<Speed, number> = { paused: 0, "1x": 10, "4x": 40, "16x": 160, skip: 1440 };
+export const RIG_RATE: Record<Speed, number> = { paused: 0, "1x": 10, "4x": 40, "16x": 160, skip: 3600 };
+/** Step 5.2 P1: "Carry on" with work in hand runs until something needs the player, at most this long (days). */
+export const CARRY_ON_MAX_DAYS = 120;
 /** Rigging up and operations (bailing, dressing, casing, fishing) pass quickly. */
 const RIG_BUSY_RATE = 300;
 
@@ -38,6 +40,8 @@ export interface Snapshot {
   rev: number;
   /** Money and the well being drilled. */
   ops: OperationsView;
+  /** Step 5.2 P1: the driller's reckoning for the company's own hole, if one is going. */
+  reckoning: Reckoning | null;
   /** What the company can still do (empty only when the campaign has ended). All advice comes from this. */
   paths: RecoveryPath[];
   /** A milestone just reached (the first producing well), until the player acknowledges it. */
@@ -117,7 +121,9 @@ export class GameRuntime {
       this.setStatus("The company is finished: the clock has stopped. Start a new campaign from the Campaign menu.");
       return;
     }
-    if (speed === "skip") this.skipTarget = startOfNextMonth(this.world.time);
+    // Step 5.2 P1: with work in hand (a hole, the contract, casing coming out, a venture's hole, a place in line for a
+    // rig), carry on until something needs the player; with nothing going, to the start of next month as before.
+    if (speed === "skip") this.skipTarget = this.workInHand() ? this.world.time + CARRY_ON_MAX_DAYS * 24 * 60 : startOfNextMonth(this.world.time);
     this.speed = speed;
     this.carry = 0;
     this.changed();
@@ -309,10 +315,17 @@ export class GameRuntime {
     this.changed();
   }
 
+  /** Something is going that will, in time, need the player: carry on until it does. */
+  private workInHand(): boolean {
+    const o = operationsOf(this.world);
+    const w = o.well;
+    return (!!w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck" || !!w.pullingUntil)) || !!o.contract || !!o.contracting.client || !!o.hire?.waiting;
+  }
+
   private makeSnapshot(): Snapshot {
     const ops = operationsOf(this.world);
     const paths = ops.outcome.endedAt === null ? recoveryPaths(positionOf(this.world.systems.operations as never, this.world.seed, this.world.time)) : [];
-    return { time: this.world.time, knowledge: knowledgeOf(this.world), print: printedMap(this.world.seed), rev: this.rev, ops, paths, milestone: this.milestone, atRig: this.atRig, speed: this.speed, seed: this.world.seed, status: this.status, saves: this.saves, busy: this.busy };
+    return { time: this.world.time, knowledge: knowledgeOf(this.world), print: printedMap(this.world.seed), rev: this.rev, ops, reckoning: reckoningFor(this.world.systems.operations as never, this.world.time), paths, milestone: this.milestone, atRig: this.atRig, speed: this.speed, seed: this.world.seed, status: this.status, saves: this.saves, busy: this.busy };
   }
 
   private changed(): void {

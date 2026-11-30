@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { strikeWorld } from "../fixtures/strike";
 import { createEngine, GAME_SYSTEMS, MINUTES_PER_DAY, type Command, type WorldState } from "../../src/sim";
 import { activeHole, companyHoles, companyRigs, holesBegun, latestHole, pulling, rigJob, type Job } from "../../src/sim/company/rigs";
 import type { OperationsState } from "../../src/sim/operations";
@@ -49,7 +50,7 @@ describe("the company's rig and its job", () => {
   });
 
   it("agrees with the engine's old rules every day of the field golden's five years, with one job at a time", () => {
-    const w = engine.createWorld("0000000000b10005", 0);
+    const w = strikeWorld(engine);
     const seen = new Set<string>();
     for (let d = 1; d <= 5 * 365; d++) {
       engine.advance(w, d * DAY, { commands: script.filter((c) => c.t > (d - 1) * DAY && c.t <= d * DAY) });

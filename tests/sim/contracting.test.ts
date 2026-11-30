@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { strikeWorld } from "../fixtures/strike";
 import { createEngine, GAME_SYSTEMS, MINUTES_PER_DAY, operationsOf, type Command, type WorldState } from "../../src/sim";
 import { CONTRACT } from "../../src/sim/commercial/contracts";
 import { balance } from "../../src/sim/company/ledger";
@@ -24,7 +25,7 @@ function afterStrike(): WorldState {
   const script: Command[] = ([[1, "crew.orders", { authority: "judgement", budgetCents: 100_000 }], [1, "lease.take", { surveyId: STRIKE.surveyId, offer: "asking" }], [1, "rig.spud", { x: STRIKE.x, y: STRIKE.y }], [5, "rig.auto", { on: true }], [10, "bank.borrow", { cents: 30_000 }],
     ...Array.from({ length: 40 }, (_, i) => [6 + i * 4, "rig.fish", null] as const), ...Array.from({ length: 20 }, (_, i) => [30 + i * 6, "prod.cap", null] as const)] as const)
     .map(([d, type, payload]) => ({ t: d * DAY + 7 * 60, actor: "player", type, payload: payload as Command["payload"] })).sort((a, b) => a.t - b.t);
-  const w = engine.createWorld("0000000000b10005", 0);
+  const w = strikeWorld(engine);
   for (let d = 1; d <= 150; d++) engine.advance(w, d * DAY, { commands: script.filter((c) => c.t > (d - 1) * DAY && c.t <= d * DAY) });
   return w;
 }

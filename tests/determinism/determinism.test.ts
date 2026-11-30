@@ -65,7 +65,9 @@ describe("determinism", () => {
     const w = run(TEN_YEARS, 2);
     for (const e of [...(w.systems.knowledge as { evidence: Record<string, unknown>[] }).evidence, ...(w.systems.operations as { notebook: Record<string, unknown>[] }).notebook]) if (e.kind === "account") delete e.sandFt;
     // Re-pinned for the first-hour stabilization (words and the `unheeded` count only; play identical, by strip-probe).
-    expect(hashState(w)).toBe("065856a2f9a063");
+    // CANDIDATE (step 5.2, for review; the control is "065856a2f9a063"): a version 2 campaign is drilled under the
+    // same calibrated practice as any other (slower, Sundays, breakdowns), so it no longer plays as before.
+    expect(hashState(w)).toBe("0538463288d307");
   });
 
   it("is reproducible run to run", () => {
@@ -145,4 +147,10 @@ describe("performance", () => {
 // driller's stuck-tools counsel (it names the history and the caving sand, and stands in the
 // stuck-tools message in the event log), and the well's new
 // count of counsel not taken (`unheeded`).
-const GOLDEN_TEN_YEAR_HASH = "0ec7ccad790c9c";
+// CANDIDATE re-pin (step 5.2, unified drilling; for review, not approved; the control is "0ec7ccad790c9c"):
+// every hole is drilled at the calibrated pace (cuttings bailed every few feet, half the old rate on bottom,
+// no work on Sundays, breakdowns), and other operators' holes are resolved from the same model
+// (docs/investigations/step5.2-validation.md). Moved again from "131394aa125992" by the review's fix: a rig
+// nobody works no longer breaks down.
+// Then from "17fe6b3417f2f7" by step 5.2 P0 (approved): the $2,500 opening purse and sticking by the foot drilled.
+const GOLDEN_TEN_YEAR_HASH = "17fe6b3417f2f7";

@@ -28,14 +28,14 @@ test("time runs at each speed and stops when paused", async ({ page }) => {
 });
 
 test("Skip runs to the start of next month and pauses itself", async ({ page }) => {
-  await page.getByRole("radio", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "Carry on" }).click();
   await expect(page.getByTestId("date")).toHaveText("Saturday, 1 February 1890");
   await expect(page.getByTestId("clock")).toHaveText("00:00");
   await expect(page.getByRole("radio", { name: "Pause" })).toHaveAttribute("aria-checked", "true");
 });
 
 test("autosaves at the month and resumes it after a reload", async ({ page }) => {
-  await page.getByRole("radio", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "Carry on" }).click();
   await expect(page.getByTestId("date")).toHaveText("Saturday, 1 February 1890");
   await page.getByRole("button", { name: "Campaign", exact: true }).click();
   await expect(page.getByText("Autosave ·")).toBeVisible();
@@ -49,7 +49,7 @@ test("autosaves at the month and resumes it after a reload", async ({ page }) =>
 });
 
 test("manual save, new campaign, then load the save back", async ({ page }) => {
-  await page.getByRole("radio", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "Carry on" }).click();
   await expect(page.getByTestId("date")).toHaveText("Saturday, 1 February 1890");
   await page.getByRole("button", { name: "Campaign", exact: true }).click();
   await page.getByRole("button", { name: "Save now" }).click();
@@ -67,7 +67,7 @@ test("manual save, new campaign, then load the save back", async ({ page }) => {
 });
 
 test("exports a save file and imports it back", async ({ page }) => {
-  await page.getByRole("radio", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "Carry on" }).click();
   await expect(page.getByTestId("date")).toHaveText("Saturday, 1 February 1890");
   await page.getByRole("button", { name: "Campaign", exact: true }).click();
   const download = page.waitForEvent("download");
@@ -101,7 +101,7 @@ test("keyboard: Space toggles pause, number keys set speed", async ({ page, isMo
 test("layout: no horizontal scroll, touch-sized controls", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  for (const name of ["Pause", "1×", "4×", "16×", "Skip"]) {
+  for (const name of ["Pause", "1×", "4×", "16×", "Carry on"]) {
     const box = (await page.getByRole("radio", { name }).boundingBox())!;
     expect(box.height, name).toBeGreaterThanOrEqual(44);
     expect(box.width, name).toBeGreaterThanOrEqual(44);

@@ -1,4 +1,5 @@
 import type { GameRuntime, Snapshot } from "../app/runtime";
+import { ReckoningLine } from "./Reckoning";
 import { formatDate } from "../app/runtime";
 import { SURVEYS, insidePoly } from "../content/geography/surveys";
 import { haulQuote, worthHauling, activeLease, askingTerms, publicNews, lineAllInCents, lineCentsPerBbl as lineCentsPerBblUi, lineFor, lineOpen, LINE, BEDS_DAYS, bedLogs, CONSULT_DAYS, COSTS, FIELD_COSTS, INQUIRE_DAYS, MIN_LOGS, rivalHolder, WALK_DAYS, wholeFeet, type Evidence, type FieldTask, type NewsEvidence, type Well } from "../sim";
@@ -515,6 +516,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
         <p class="goal-head" data-testid="goal-head">{snap.ops.outcome.ended ? "The company is finished." : snap.ops.outcome.firstOilAt !== null ? "You brought in a producing well." : "Bring in a well before the money runs out."}</p>
         {snap.ops.outcome.firstOilAt !== null && !snap.ops.outcome.ended && <p>The {snap.ops.outcome.firstOilWell} has sold oil since {formatDate(snap.ops.outcome.firstOilAt)}. What the company becomes now is up to you.</p>}
         <p>You have <b>{dollars(snap.ops.cash)}</b>{snap.ops.debt > 0 ? <> and owe the bank <b>{dollars(Math.ceil(snap.ops.debt))}</b></> : null}, {snap.ops.bank.rigOwned ? (snap.ops.contract ? "a rig out on contract" : "one rig") : "no rig"} and a driller. Every day of drilling costs ${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate}, and raising a derrick costs {dollars(COSTS.rigUp)}.</p>
+        <ReckoningLine snap={snap} />
         <p class="goal-next" data-testid="next"><b>Next:</b> {nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" })}</p>
         <div class="acts">
           <button type="button" class="button button-quiet" data-testid="open-books" onClick={onOpenBooks}>The books and the bank</button>

@@ -93,7 +93,7 @@ describe("the Rush", () => {
       const g = generateGeology(seed);
       for (const s of SURVEYS) {
         const x = s.poly.reduce((a, p) => a + p[0], 0) / s.poly.length, y = s.poly.reduce((a, p) => a + p[1], 0) / s.poly.length;
-        const out = resolveRival(seed, x, y, 2200, 1, 0);
+        const out = resolveRival(seed, x, y, 2200, 1, 0, 0.5);
         if (out.result !== "oil") continue;
         wells++;
         const f = emptyField();

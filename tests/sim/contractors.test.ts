@@ -90,14 +90,21 @@ describe("a Rush with finite rigs", () => {
     r.waiting = Array.from({ length: 5 }, (_, k) => ({ id: `vt-t${k}`, operator: "the Sabine Petroleum Co.", surveyId: `S-${k}`, x: 30 + k, y: 30, since }));
     const before = r.contractors?.length ?? 0;
     const arrivals: number[] = [];
+    const spudded = new Map<string, string>();
     for (let d = 0; d < 2 * RIGS.railDays + 3; d++) {
       engine.advance(w, w.time + DAY);
       const n = rush(w).contractors?.length ?? 0;
       if (n > before + arrivals.length) arrivals.push(d);
+      for (const c of rush(w).contractors ?? []) if (c.wellId !== null) spudded.set(c.wellId, c.id);
     }
     expect(arrivals.length, "rigs arrived").toBe(2);
     expect(arrivals[1]! - arrivals[0]!).toBeGreaterThanOrEqual(RIGS.railDays);
-    expect(rush(w).waiting!.length, "ventures still waiting: rigs stay scarce").toBeGreaterThanOrEqual(3);
+    // Rigs stay scarce: every venture that left the line went to one of the two rigs that came (a rig whose
+    // hole is lost early may take a second: step 5.2 ends a lost hole where it is lost), and some still wait.
+    const left = 5 - rush(w).waiting!.length;
+    expect(spudded.size, "one well for each venture that left the line").toBe(left);
+    expect(new Set(spudded.values()).size, "drilled by the rigs that came").toBeLessThanOrEqual(2);
+    expect(rush(w).waiting!.length, "ventures still waiting: rigs stay scarce").toBeGreaterThanOrEqual(2);
     expect(newsTexts(w).filter((t) => /has come in by rail to Beaumont, for hire\.$/.test(t)).length).toBe(2);
   });
 

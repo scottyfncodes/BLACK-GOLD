@@ -16,12 +16,12 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("the clock bar shows the cash; the books open on the company's position and the cash book", async ({ page }) => {
-  await expect(page.getByTestId("cash")).toHaveText("$1,500");
+  await expect(page.getByTestId("cash")).toHaveText("$2,500");
   await expect(page.getByTestId("debt")).toHaveCount(0);
   await page.getByTestId("books").click();
   const books = page.getByRole("dialog", { name: "The Company's Books" });
   await expect(books).toBeVisible();
-  await expect(books.getByTestId("books-cash")).toHaveText("$1,500.00");
+  await expect(books.getByTestId("books-cash")).toHaveText("$2,500.00");
   await expect(books.getByTestId("books-debt")).toHaveText("Nothing");
   await expect(books.getByTestId("ledger")).toContainText("January 1890");
   await expect(books.getByTestId("ledger")).toContainText("Capital");
@@ -41,13 +41,13 @@ test("borrow against the rig, pay a month's interest, and repay the loan", async
   await expect(books.getByTestId("borrow")).toBeDisabled();
   await books.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("debt")).toHaveText("owes $300");
-  await expect(page.getByTestId("cash")).toHaveText("$1,800");
+  await expect(page.getByTestId("cash")).toHaveText("$2,800");
 
   // Skip runs to the start of next month, where the interest is taken.
-  await page.getByRole("radio", { name: "Skip" }).click();
-  await expect.poll(async () => (await snap(page)).ops.cash, { timeout: 30_000 }).toBeLessThan(1800);
+  await page.getByRole("radio", { name: "Carry on" }).click();
+  await expect.poll(async () => (await snap(page)).ops.cash, { timeout: 30_000 }).toBeLessThan(2800);
   await page.getByRole("radio", { name: "Pause" }).click();
-  expect((await snap(page)).ops.cash).toBeCloseTo(1797.46, 2); // 31 days at 10% on $300: $2.54
+  expect((await snap(page)).ops.cash).toBeCloseTo(2797.46, 2); // 31 days at 10% on $300: $2.54
 
   await page.getByTestId("books").click();
   await expect(books.getByTestId("ledger")).toContainText("February 1890");
@@ -57,7 +57,7 @@ test("borrow against the rig, pay a month's interest, and repay the loan", async
   await expect(books.getByTestId("books-debt")).toHaveText("$250.00");
   await books.getByTestId("repay-all").click();
   await expect(books.getByTestId("books-debt")).toHaveText("Nothing");
-  await expect(books.getByTestId("books-cash")).toHaveText("$1,497.46");
+  await expect(books.getByTestId("books-cash")).toHaveText("$2,497.46");
   await books.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("debt")).toHaveCount(0);
 });
@@ -95,7 +95,7 @@ test("selling the rig takes a second, informed tap, and the bank is paid first",
   await books.getByTestId("sell-rig-ask").click();
   await books.getByTestId("sell-rig-confirm").click();
   await expect(books.getByTestId("books-debt")).toHaveText("Nothing");
-  await expect(books.getByTestId("books-cash")).toHaveText("$2,250.00");
+  await expect(books.getByTestId("books-cash")).toHaveText("$3,250.00");
   await expect(books.getByTestId("buy-rig")).toBeVisible();
   await expect(books.getByTestId("recover")).toContainText("cost $900");
 });

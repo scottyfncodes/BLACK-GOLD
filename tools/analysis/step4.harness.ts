@@ -20,13 +20,14 @@ import { it } from "vitest";
 import { appendFileSync } from "node:fs";
 import { activeLease, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
-import { balance } from "../../src/sim/company/ledger";
+import { balance, post } from "../../src/sim/company/ledger";
 import { generateGeology, columnAt } from "../../src/sim/geology/truth/model";
 import { runningProfile, RUN_STEP_FT } from "../../src/sim/hidden/quicksand";
 
 const N = Number(process.env.WORLDS ?? 240);
 const SHARD = Number(process.env.SHARD ?? 0), SHARDS = Number(process.env.SHARDS ?? 1);
 const OUT = process.env.OUT;
+const STRIKE_CAPITAL = Number(process.env.STRIKE_CAPITAL ?? 0);
 const FT = 3.2808, DAY = MINUTES_PER_DAY;
 const cmd = (w: WorldState, type: string, payload: unknown = null) => gameEngine.advance(w, w.time, { commands: [{ t: w.time, actor: "player", type, payload: payload as never }] });
 const rej = (r: ReturnType<typeof cmd>) => r.events.find((e) => e.type === "command.rejected");
@@ -187,9 +188,20 @@ it("step4", () => {
     const site = firstSite(seed);
     if (!site) continue;
     const w = gameEngine.createWorld(seed as never, 0);
+    // Step 5.2 (STRIKE_CAPITAL=<cents>, analysis only): money to see the company's own strike through, so the
+    // same strike worlds are compared after a slower first well; what is left is withdrawn once it is capped,
+    // and how much of it the strike used is recorded (strikeCapitalUsed, cents).
+    const ledgerOf = () => (w.systems.operations as unknown as { ledger: Parameters<typeof post>[0] }).ledger;
+    if (STRIKE_CAPITAL) post(ledgerOf(), w.time, "opening", "ANALYSIS ONLY: capital through the strike", [{ account: "cash", cents: STRIKE_CAPITAL }, { account: "equity", cents: -STRIKE_CAPITAL }]);
     cmd(w, "crew.orders", { authority: "judgement", budgetCents: 100_000 });
     cmd(w, "lease.take", { surveyId: surveyAt(site.x, site.y)!.id, offer: "asking" });
     if (rej(cmd(w, "rig.spud", site)) || drillOut(w, 2500) !== "oil") continue;
-    if (OUT) appendFileSync(OUT, JSON.stringify({ seed, ...play(w, site) }) + "\n");
+    let capUsed = 0;
+    if (STRIKE_CAPITAL) {
+      const back = Math.max(0, Math.min(STRIKE_CAPITAL, balance(ledgerOf(), "cash")));
+      capUsed = STRIKE_CAPITAL - back;
+      post(ledgerOf(), w.time, "opening", "ANALYSIS ONLY: capital withdrawn", [{ account: "cash", cents: -back }, { account: "equity", cents: back }]);
+    }
+    if (OUT) appendFileSync(OUT, JSON.stringify({ seed, strikeCapitalUsed: capUsed, ...play(w, site) }) + "\n");
   }
 });

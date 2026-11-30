@@ -1511,8 +1511,48 @@ table.book tr.nocash td {
 .rig-speeds {
   grid-area: speeds;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr);
   gap: 4px;
+}
+/* Step 5.2 P1: the driller's reckoning and the depth to stop at, above the rig's controls. */
+.rig-controls.rig-controls-reckon {
+  grid-template-areas: "reckon reckon" "stop stop" "feel feed" "row row" "speeds speeds";
+}
+.rig-controls .reckoning {
+  grid-area: reckon;
+}
+.rig-controls .stop-at,
+.rig-controls [data-testid="stop-held"] {
+  grid-area: stop;
+}
+.reckoning,
+.stop-at {
+  margin: 0;
+}
+div.stop-at {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+div.stop-at label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 15px var(--font-body);
+}
+div.stop-at input {
+  width: 6.5em;
+  min-height: var(--tap);
+  padding: 0 8px;
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px var(--font-body);
+}
+div.stop-at .button {
+  min-height: var(--tap);
+  padding: 0 16px;
 }
 .rig-speeds button {
   min-height: var(--tap);

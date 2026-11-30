@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fundedCampaign, loadWorld } from "./world";
 
 /**
  * M7, Reading the Ground, through the UI on phone and desktop: fieldwork costs money and says so;
@@ -8,6 +9,8 @@ import { expect, test, type Page } from "@playwright/test";
  */
 // A world whose Big Hill has rock at about 570 ft, dry to the salt (found with truth, test only).
 const SEED = "00000000000a5ccd";
+// Step 5.2: a world whose crest hole, drilled out, reaches the salt at the calibrated pace (found by playing it).
+const SALT_SEED = "00000000000ad889";
 
 type Snap = {
   speed: string;
@@ -63,7 +66,7 @@ test("fieldwork costs money, and the geologist's depth reading is shown as an in
   await tapKm(page, hill.x, hill.y);
   await expect(page.getByTestId("walk")).toContainText("$");
   await geologist(page);
-  expect((await snap(page)).ops.cash).toBe(1_490);
+  expect((await snap(page)).ops.cash).toBe(2_490);
   const reading = page.getByTestId("reading");
   await reading.scrollIntoViewIfNeeded();
   await expect(reading).toContainText("a reading, not a fact");
@@ -73,6 +76,9 @@ test("fieldwork costs money, and the geologist's depth reading is shown as an in
 
 test("an ended hole's account says what it proved and what is unknown, and the next reading is built on it", async ({ page }) => {
   test.setTimeout(120_000);
+  // Step 5.2: the hole is drilled out to the salt to read its account, with money enough (tests/e2e/world.ts).
+  // (Another world: at that pace this one's crest hole caves in and is given up in the rock, short of the salt.)
+  await loadWorld(page, fundedCampaign(SALT_SEED, 150_000));
   const hill = (await snap(page)).print.hills[0]!;
   await tapKm(page, hill.x, hill.y);
   await page.getByTestId("lease-asking").click();

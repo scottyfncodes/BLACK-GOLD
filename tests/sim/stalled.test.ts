@@ -68,7 +68,7 @@ describe("in the game: the driller trusted with his own judgement, a rich compan
   it("raises it within days, never plugs it himself, raises it again a week after being told to keep at it, and plugs it when told", () => {
     const w = stallWorld();
     const raised: number[] = [];
-    let declined = 0;
+    let declined = 0, stoodAt = 0;
     for (let q = 0; q < 200; q++) {
       gameEngine.advance(w, w.time + DAY / 4, { stopOnInterrupt: true });
       const o = operationsOf(w);
@@ -76,6 +76,7 @@ describe("in the game: the driller trusted with his own judgement, a rich compan
       const p = o.crew.pending;
       if (p?.kind === "stalled") {
         raised.push(w.time);
+        if (raised.length === 1) stoodAt = (w.systems.operations as unknown as { well: { noHole?: { at: number } } }).well.noHole!.at;
         expect(p.text).toMatch(/made no hole/);
         if (declined < 2) { cmd(w, "crew.decline", { id: p.id }); declined++; }
         else {
@@ -85,8 +86,10 @@ describe("in the game: the driller trusted with his own judgement, a rich compan
       } else if (p) cmd(w, "crew.decline", { id: p.id });
     }
     expect(raised.length).toBe(3);
-    // The first time after about a week of the hole standing still; then a week apart.
-    const stood = operationsOf(w).well!.spudAt + 7 * DAY;
+    // The first time after about a week of the hole standing still; then a week apart. (Step 5.2: measured
+    // from when the hole stopped making hole, not from a week after the spud; at the calibrated pace the
+    // bit reaches the running sand later.)
+    const stood = stoodAt;
     expect(raised[0]! - stood).toBeGreaterThan(4 * DAY);
     expect(raised[0]! - stood).toBeLessThan(11 * DAY);
     expect(raised[1]! - raised[0]!).toBeGreaterThanOrEqual(7 * DAY);
