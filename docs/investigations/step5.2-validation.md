@@ -278,3 +278,52 @@ Measured on the same machine, idle, with the same script on both builds. This is
 | Step 4 and step 5 studies | `hire-step4`, `c5-*` | this branch's runs |
 
 **On D-5.2-3:** if the hazard form changes, every candidate above moves again. That is why freezing should wait for that decision.
+
+## 11. Review verification (30 Nov 2026): Sunday, breakdowns, and depth of play
+### 11.1 Sunday rest and breakdowns, measured (25 holes, 33 breakdowns; regression tests in `tests/sim/pace.test.ts`)
+| Check | Result |
+|---|---|
+| No hole made on a Sunday | ✓ (0 feet over every Sunday hour sampled) |
+| No breakdown begins on a Sunday | ✓ (0) |
+| Work in hand finishes on a Sunday | ✓ A repair begun on Saturday may end on Sunday (3 of 33); drilling resumes Monday |
+| Causes | All five of the diary's causes occur, each shown at the rig while it is repaired ("The boiler needs repairing; repairing") |
+| Repair hours inside each cause's range | ✓ Boiler 7–16 h (6–20); cable 6–8 (5–10); crank box 5–11 (4–12); water well 4–8 (4–8); rig 3–10 (3–10) |
+| Recovery | ✓ Every repair ended with the rig making hole again: median 1 h after, at most 21 h (over a Sunday) |
+| Rate | About 1 in 13 working days (the test bounds it loosely) |
+| **Defect found and fixed** | A rig **nobody worked** (no driller, no hand on the line) broke down as often as a working one: 29 breakdowns in 500 idle days. Now only a working rig breaks down |
+| Effect of the fix | The three candidate hashes moved again (§10). m7: 92 of 960 campaigns differ in detail, producing unchanged at 83 (8.6%). Harnesses that give the driller the rig from the spud are unaffected |
+
+**Behaviour to note, not changed:**
+- Rig time (the crew's wages) is charged on Sundays.
+- The three-day rig-up counts Sundays.
+- Neither a breakdown nor its repair stops the clock: they are information, not calls for a decision, because there is nothing to decide.
+
+### 11.2 Is the play deeper, or only slower? (the review's primary criterion)
+**Measured, the first hour (m7, the scripted profiles' own commands):**
+
+| Profile | Commands per hole (control → new) | Driller's recommendations answered per hole | Borrowing per campaign | Fixed contracts per campaign |
+|---|---|---|---|---|
+| Informed | 43.4 → 42.7 | 2.98 → 2.31 | 1.75 → 1.80 | 3.07 → 3.16 |
+| Disciplined | 56.8 → 59.0 | 3.56 → 3.48 | 1.40 → 1.43 | 1.79 → 1.56 |
+| Omniscient | 8.3 → 8.4 | 3.62 → 3.55 | 0.89 → 1.29 | 0.77 → 0.89 |
+
+**Finding: by this measure step 5.2 makes the play slower, not deeper.** Holes take about 2.5× as long, and the number of decisions per hole is unchanged. The added time lies between the same decisions.
+
+**What did gain weight:**
+- **Money over time.** A hole now outlasts the company's $1,500, so when to borrow, whether to take the fixed contract, and when to stop are decided with more at stake (§5).
+- **Casing timing.** Open sand caves by the hour, so leaving it open while the bit grinds through hard rock now loses holes (§4). Running pipe early is a sharper choice.
+- **Choosing ground and depth.** Shallow pay is worth much more than deep (§5), and hiring against owning a rig weighs differently (the wait for a rig nearly doubles, §6.2).
+
+**What is only delay, with no decision attached:**
+- **Sunday.** It cannot be worked.
+- **Breakdowns.** They cannot be prevented or hurried, and cost nothing but time.
+- **Bailing.** The driller does it.
+
+The scripted profiles cannot show whether a human finds the longer holes richer. That needs a playtest of the preview.
+
+**Possible levers, for a later approved step (none built):**
+- an order to work Sundays (wages, the crew's goodwill);
+- the outfit's condition and a tool dresser, against breakdowns (named as mitigations in `pace.ts`);
+- repair choices (a hurried repair against a proper one);
+- cash planning shown against the hole's expected days;
+- per-foot or per-hour sticking (D-5.2-3), which decides how much casing timing matters.

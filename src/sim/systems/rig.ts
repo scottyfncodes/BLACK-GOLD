@@ -2081,8 +2081,10 @@ export const rig: System<Json> = {
       const sunday = isRestDay(toCalendar(ctx.now).weekday);
       if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy && !sunday) doAgreed(ctx, w); }
       else if (!w.busy && w.status === "drilling" && !sunday) {
-        // Step 5.2: rig, engine and boiler break down now and then while the rig works.
-        if (ctx.random("rig:breakdown") < BREAKDOWN.perWorkingDay / (MINUTES_PER_DAY / TICK_MINUTES)) {
+        // Step 5.2: rig, engine and boiler break down now and then while the rig works: the driller has it, or
+        // the player feeds or drives (a rig nobody works stands, and does not wear).
+        const working = w.auto || w.feeding || !!w.drive;
+        if (working && ctx.random("rig:breakdown") < BREAKDOWN.perWorkingDay / (MINUTES_PER_DAY / TICK_MINUTES)) {
           const b = breakdownOf(ctx.random("rig:breakdown:what"), ctx.random("rig:breakdown:hours"));
           w.busy = { op: "repair", until: ctx.now + b.minutes, what: b.what };
           w.feeding = false;

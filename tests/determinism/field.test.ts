@@ -122,5 +122,6 @@ describe("the field's golden run (M8)", () => {
 // CANDIDATE re-pin (step 5.2, unified drilling; for review, not approved; the control is "0504016051e85f"): the
 // strike takes about 55 days at the calibrated pace and is seen through with the test fixture's $200
 // (tests/fixtures/strike.ts); other operators' holes follow the same model: 8 rival wells, all dry
-// (16, 3 oil, in the control). docs/investigations/step5.2-validation.md.
-const GOLDEN_FIELD_HASH = "053cb9870cdba2";
+// (16, 3 oil, in the control). docs/investigations/step5.2-validation.md. Moved again from "053cb9870cdba2" by
+// the review's fix: a rig nobody works no longer breaks down (here, the idle day after each rig-up).
+const GOLDEN_FIELD_HASH = "0575d11538f03f";

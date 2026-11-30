@@ -67,7 +67,7 @@ describe("determinism", () => {
     // Re-pinned for the first-hour stabilization (words and the `unheeded` count only; play identical, by strip-probe).
     // CANDIDATE (step 5.2, for review; the control is "065856a2f9a063"): a version 2 campaign is drilled under the
     // same calibrated practice as any other (slower, Sundays, breakdowns), so it no longer plays as before.
-    expect(hashState(w)).toBe("01ef63aae53b84");
+    expect(hashState(w)).toBe("1a18dce9cc913b");
   });
 
   it("is reproducible run to run", () => {
@@ -150,5 +150,6 @@ describe("performance", () => {
 // CANDIDATE re-pin (step 5.2, unified drilling; for review, not approved; the control is "0ec7ccad790c9c"):
 // every hole is drilled at the calibrated pace (cuttings bailed every few feet, half the old rate on bottom,
 // no work on Sundays, breakdowns), and other operators' holes are resolved from the same model
-// (docs/investigations/step5.2-validation.md).
-const GOLDEN_TEN_YEAR_HASH = "131394aa125992";
+// (docs/investigations/step5.2-validation.md). Moved again from "131394aa125992" by the review's fix: a rig
+// nobody works no longer breaks down.
+const GOLDEN_TEN_YEAR_HASH = "14d8cceb6dc90b";
