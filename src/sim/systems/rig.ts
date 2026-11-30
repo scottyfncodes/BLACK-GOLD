@@ -2163,8 +2163,8 @@ export const rig: System<Json> = {
       if (!st.bank.rigOwned) throw new CommandRejected("The company owns no rig to sell.");
       rigHeld(st, rigJob(st));
       if (rigJob(st).kind === "contract") throw new CommandRejected("The rig is out on contract. It can be sold when it is back.");
-      const w = activeHole(st);
-      if (w) throw new CommandRejected(`The rig is at work on the ${w.name}. Finish or abandon the hole first.`);
+      // Step 5.1: what the company's own rig is doing decides it (a contractor's rig on the company's hole does not).
+      if (rigJob(st).kind === "own") throw new CommandRejected(`The rig is at work on the ${activeHole(st)!.name}. Finish or abandon the hole first.`);
       if (pulling(st)) throw new CommandRejected("The rig is pulling casing. It can be sold when that is done.");
       const toLoan = Math.min(dollarsToCents(RIG_RESALE), debtCents(st.ledger));
       const book = st.bank.rigBookCents;
@@ -2178,8 +2178,8 @@ export const rig: System<Json> = {
       if (!st.bank.rigOwned) throw new CommandRejected("Contract drilling needs a rig. Buy a used one first.");
       rigHeld(st, rigJob(st));
       if (rigJob(st).kind === "contract") throw new CommandRejected("The rig is already out on contract.");
-      // (A hired hole also blocks the lifeline: step 4's behaviour, preserved; see step5-plan.)
-      if (activeHole(st)) throw new CommandRejected("The rig is busy on the company's own well.");
+      // Step 5.1: the company's own rig must be free; a contractor's rig on the company's hole leaves it so.
+      if (rigJob(st).kind === "own") throw new CommandRejected("The rig is busy on the company's own well.");
       if (pulling(st)) throw new CommandRejected("The rig is pulling casing from the last hole.");
       const p = positionOf(st, ctx.seed, ctx.now);
       if (!contractOffered(p)) throw new CommandRejected("Contract work is for lean times. With money for a well of your own, drill it.");
@@ -2333,14 +2333,17 @@ export const rig: System<Json> = {
       const id = (c.payload as { id?: string })?.id;
       const man = st.crew.candidates.find((d) => d.id === id);
       if (!man) throw new CommandRejected("That man is not looking for work.");
-      if (workedHole(st) || pulling(st)) throw new CommandRejected("A driller is not changed in the middle of a job. Hire him between wells.");
+      // Step 5.1: the company's man is in the middle of a job only on its own rig (its own hole, a venture's, or pulling pipe).
+      const job = rigJob(st);
+      if (job.kind === "own" || job.kind === "client" || job.kind === "pulling") throw new CommandRejected("A driller is not changed in the middle of a job. Hire him between wells.");
       // Today's rig time is paid at the old man's rate before the new one starts.
       flushRigTime(ctx, ctx.now);
       const old = st.crew.driller;
       st.crew.driller = man;
       st.crew.candidates = st.crew.candidates.filter((d) => d.id !== man.id);
       st.crew.records[man.id] ??= emptyRecord();
-      st.crew.pending = null;
+      // Advice from a contractor's man on a hired hole is his, not the company's driller's: it stands.
+      if (!activeHole(st)?.hired) st.crew.pending = null;
       st.crew.declined = {};
       notice(ctx, `${man.name} is the company's driller now, at $${(man.wageCents / 100).toFixed(2)} a day. ${old.name} has gone.`);
     },
@@ -2408,7 +2411,8 @@ export const rig: System<Json> = {
       const st = S(ctx);
       const o = st.offer;
       if (!o) throw new CommandRejected("No one is asking for the rig.");
-      if (!st.bank.rigOwned || rigJob(st).kind !== "idle" || activeHole(st)) throw new CommandRejected("The rig is not free to take the job.");
+      if (activeHole(st)) throw new CommandRejected("A contractor's rig is drilling the company's own hole: the company takes one hole at a time until it is done.");
+      if (!st.bank.rigOwned || rigJob(st).kind !== "idle") throw new CommandRejected("The rig is not free to take the job.");
       engageClient(ctx, o);
     },
     /** Step 5: turn the job down (the venture keeps its place in line, and looks for another rig). */

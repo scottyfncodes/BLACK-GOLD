@@ -234,3 +234,43 @@ describe("foreclosure (step 5's fix to a step 4 behaviour)", () => {
     expect(raw(w).well!.outcome ?? "").not.toMatch(/seized/);
   });
 });
+
+describe("step 5.1: the company's idle rig while a contractor drills the company's hole", () => {
+  it("may be sold, and the company may hire a driller; the fixed contract is not refused as busy; venture work waits (one hole at a time)", () => {
+    const w = idleRigWorld();
+    const rig = idleContractor(w);
+    expect(rejected(cmd(w, "hire.engage", { ...OFFSET, contractorId: rig.id, depositCents: 70_000 }))).toBeUndefined();
+    expect(raw(w).well!.hired).toBeTruthy();
+    // The lifeline's own terms decide it (this company is not lean), not a false "busy".
+    const c = rejected(cmd(w, "company.contract"));
+    expect(c?.reason ?? "").not.toMatch(/busy/);
+    // Venture work: one hole at a time while the hired hole runs (the engine works one hole until M11).
+    cmd(w, "contract.forHire", { form: "footage" });
+    engine.advance(w, w.time + DAY);
+    expect(["rigging", "drilling", "stuck"]).toContain(raw(w).well!.status);
+    expect(raw(w).offer ?? null).toBeNull();
+    // A new driller may be hired: the company's man is on no hole.
+    const man = raw(w).crew.candidates[0]!;
+    expect(rejected(cmd(w, "crew.hire", { id: man.id }))).toBeUndefined();
+    expect(raw(w).crew.driller.id).toBe(man.id);
+    // The idle rig may be sold; the hired hole drills on.
+    const hole = raw(w).well!.id;
+    expect(rejected(cmd(w, "company.sellRig"))).toBeUndefined();
+    expect(raw(w).bank.rigOwned).toBe(false);
+    expect(raw(w).well!.id).toBe(hole);
+  });
+
+  it("a lean company's idle rig may take the fixed contract while a contractor drills its hole", () => {
+    const w = idleRigWorld();
+    const rig = idleContractor(w);
+    expect(rejected(cmd(w, "hire.engage", { ...OFFSET, contractorId: rig.id, depositCents: 70_000 }))).toBeUndefined();
+    // Make the company lean: its cash goes to the bank (repaying debt), leaving less than another well would need.
+    const o = raw(w);
+    const cash = balance(o.ledger, "cash");
+    post(o.ledger, w.time, "bank", "test: cash drawn down", [{ account: "cash", cents: -(cash - 20_000) }, { account: "equity", cents: cash - 20_000 }]);
+    const r = rejected(cmd(w, "company.contract"));
+    expect(r).toBeUndefined();
+    expect(raw(w).contract).toBeTruthy();
+    expect(raw(w).well!.hired).toBeTruthy();
+  });
+});
