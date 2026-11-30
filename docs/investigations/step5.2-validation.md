@@ -270,9 +270,9 @@ Measured on the same machine, idle, with the same script on both builds. This is
 ## 10. Candidate baselines (for explicit approval; none frozen)
 | Baseline | Control (kept) | Candidate |
 |---|---|---|
-| Ten-year golden | `0ec7ccad790c9c` | `131394aa125992` |
-| Field golden (with the fixture's $200) | `0504016051e85f` | `053cb9870cdba2` |
-| Version-2 replay | `065856a2f9a063` | `01ef63aae53b84` |
+| Ten-year golden | `0ec7ccad790c9c` | `14d8cceb6dc90b` |
+| Field golden (with the fixture's $200) | `0504016051e85f` | `007efea5e20af5` |
+| Version-2 replay | `065856a2f9a063` | `1a18dce9cc913b` |
 | m7 first hour (960 campaigns) | `step3-first-hour-27a2052.m7` | this branch's `m7` run, to be frozen only on approval |
 | The Rush (strike worlds; now with `STRIKE_CAPITAL=500000`) | `step3-rush-27a2052` | this branch's run (82 strike worlds) |
 | Step 4 and step 5 studies | `hire-step4`, `c5-*` | this branch's runs |
@@ -291,11 +291,14 @@ Measured on the same machine, idle, with the same script on both builds. This is
 | Recovery | ✓ Every repair ended with the rig making hole again: median 1 h after, at most 21 h (over a Sunday) |
 | Rate | About 1 in 13 working days (the test bounds it loosely) |
 | **Defect found and fixed** | A rig **nobody worked** (no driller, no hand on the line) broke down as often as a working one: 29 breakdowns in 500 idle days. Now only a working rig breaks down |
-| Effect of the fix | The three candidate hashes moved again (§10). m7: 92 of 960 campaigns differ in detail, producing unchanged at 83 (8.6%). Harnesses that give the driller the rig from the spud are unaffected |
+| **Second defect found and fixed** (in the preview) | On Sunday the player could still order the crew to work: Bail ran, and the buttons were live, while the gauge read "Striking square". Now bailing, dressing, casing, driving and fishing ordered on a Sunday are refused in the rig's words ("Sunday: the crew rests…"); the buttons are disabled and the gauge reads "The crew rests". Pipe agreed with the driller on a Sunday is recorded and run first thing Monday (a test follows it through) |
+| Effect of the fixes | The three candidate hashes moved again (§10). m7: 92 of 960 campaigns differ in detail, producing unchanged at 83 (8.6%); re-run after the Sunday fix: unchanged (8.6% producing, 90.6% bankrupt before production, 7 strikes uncappable). Harnesses that give the driller the rig from the spud are unaffected |
+
+**Verified in the preview** (iPhone 13 and desktop, saves made by the sim at the moment): a breakdown shows "The crank box broke; repairing…" with Feed disabled, and the rig runs again ("The driller is running the tools") when it is repaired; on Sunday the status reads "Sunday: the crew rests. Work begins again at midnight." and play resumes Monday.
 
 **Behaviour to note, not changed:**
 - Rig time (the crew's wages) is charged on Sundays.
-- The three-day rig-up counts Sundays.
+- The three-day rig-up and pulling casing count Sundays (jobs begun before, running on); a spud may be ordered on Sunday.
 - Neither a breakdown nor its repair stops the clock: they are information, not calls for a decision, because there is nothing to decide.
 
 ### 11.2 Is the play deeper, or only slower? (the review's primary criterion)

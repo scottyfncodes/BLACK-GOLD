@@ -96,10 +96,10 @@ The tables:
 | Test | Change | Kind |
 |---|---|---|
 | Field golden (`field.test.ts`) and every test on its strike (`hiring`, `contracting`, `rigs`; e2e `rush`, `contract`, `hire`) | The strike (55 days now) comes in with $41, and the company cannot pay $80 to cap it, so it ends there. The fixture adds $200 opening capital. | Fixture |
-| Field golden hash | `0504016051e85f` → `053cb9870cdba2` | **Candidate** |
+| Field golden hash | `0504016051e85f` → `007efea5e20af5` | **Candidate** |
 | Field golden "some rival well finds oil" | The Rush there has 8 wells, all dry (16, 3 oil, before). Now asserts the wells have ended | **Candidate** |
-| Ten-year golden hash | `0ec7ccad790c9c` → `131394aa125992` | **Candidate** |
-| Version-2 replay hash | `065856a2f9a063` → `01ef63aae53b84` (a v2 campaign is drilled under the same practice) | **Candidate** |
+| Ten-year golden hash | `0ec7ccad790c9c` → `14d8cceb6dc90b` | **Candidate** |
+| Version-2 replay hash | `065856a2f9a063` → `1a18dce9cc913b` (a v2 campaign is drilled under the same practice) | **Candidate** |
 | `hiring.test.ts`, e2e `hire` | No contractor's rig ever stands idle in this world's Rush now (each ships out the midnight its hole ends). The fixture keeps the first rig that ships out and could work by the foot in the county | Fixture |
 | `hiring.test.ts` cash identity | The hire now spans month-ends, so oil and interest entries for other wells are left out. Still exact | Restated |
 | `hiring.test.ts` lost by the foot | At the new pace the old offset reaches its deposit depth. A neighbouring site 0.05 km east is lost in quicksand | Restated |
@@ -112,6 +112,8 @@ The tables:
 | `rig.test.ts` strikes only where oil is | $1,500 reaches no pay in 8 worlds (2 of 8 before). Fixture capital | Fixture |
 | `balance.test.ts` skill | Both drillers drill the same holes out (fixture capital). **30 grounds instead of 10**: the capable man's edge narrowed (about 5% a foot, 8% before) and ten grounds no longer resolve it | Restated (stricter) |
 | `settlement.test.ts` | Unchanged. It found the day-work defect (§3.2) | — |
+| `driven.test.ts` (swaging) | An order to swage that falls on a Sunday waits for Monday (no work is begun on Sunday) | Restated |
+| `pace.test.ts` (new) | Sunday: no hole, no breakdown begun, the player's orders refused, pipe agreed then run Monday. Breakdowns: the diary's causes and hours, recovery, rate, none on a rig nobody works | New |
 | e2e `reading`, `rise`, `stalled` | A funded campaign (fixture). `reading` and `rise` use a world whose crest hole still reaches the salt. `stalled` accepts the driller's third wording of the same diagnosis | Fixture / restated |
 
 ## 6. Open questions for review

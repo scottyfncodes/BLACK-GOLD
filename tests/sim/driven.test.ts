@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
+import { isRestDay } from "../../src/sim/drilling/pace";
 import { describe, expect, it } from "vitest";
-import { CAMPAIGN_START, gameEngine, MINUTES_PER_DAY, operationsOf, printedMap, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, gameEngine, MINUTES_PER_DAY, operationsOf, printedMap, toCalendar, type WorldState } from "../../src/sim";
 import { canonicalJson } from "../../src/sim/core/hash";
 import { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, salvageFraction } from "../../src/sim/company/casing";
 import { post, recompute } from "../../src/sim/company/ledger";
@@ -215,10 +216,14 @@ describe("a collapsed string: swaging, dear and without promise", () => {
     return w;
   }
 
+  /** Step 5.2: no work is begun on Sunday, so an order falling on one waits for Monday. */
+  const toWorkday = (w: WorldState) => { while (isRestDay(toCalendar(w.time).weekday)) gameEngine.advance(w, w.time + 60); };
+
   it("costs $150 and four days each try, at most three tries; then the hole is lost", () => {
     const w = collapsed(250);
     for (let n = 0; n < DRIVE.swageAttempts; n++) {
       if (ops(w).well!.status !== "stuck") break;
+      toWorkday(w);
       const cash = Math.round(ops(w).cash * 100);
       expect(rejected(cmd(w, "rig.fish"))).toBeUndefined();
       expect(cash - Math.round(ops(w).cash * 100)).toBe(DRIVE.swageCents);
@@ -236,8 +241,9 @@ describe("a collapsed string: swaging, dear and without promise", () => {
     for (let ft = 200; ft < 500 && hopeless < 0; ft += 3) if (collapseSeverity(SEED, "ours-1", ft, runningAt(SEED, at.x, at.y, ft)) >= 0.75) hopeless = ft;
     expect(hopeless).toBeGreaterThan(0);
     const w = collapsed(hopeless);
-    for (let n = 0; n < DRIVE.swageAttempts; n++) { cmd(w, "rig.fish"); gameEngine.advance(w, ops(w).well!.busy!.until + 5); }
+    for (let n = 0; n < DRIVE.swageAttempts; n++) { toWorkday(w); cmd(w, "rig.fish"); gameEngine.advance(w, ops(w).well!.busy!.until + 5); }
     expect(ops(w).well!.status).toBe("stuck");
+    toWorkday(w);
     expect(rejected(cmd(w, "rig.fish"))).toBeDefined();
   });
 

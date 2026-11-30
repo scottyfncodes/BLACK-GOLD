@@ -42,7 +42,7 @@ import { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, 
 import { seatSeals } from "../hidden/casing";
 import { activeHole, beginHole, clientHole, companyHoles, holesBegun, latestHole, pulling, rigJob, workedHole } from "../company/rigs";
 import { principalOf } from "../rush/principals";
-import { BREAKDOWN, breakdownOf, CUTTINGS_PER_FT, isRestDay, ROP_SCALE } from "../drilling/pace";
+import { BREAKDOWN, breakdownOf, CUTTINGS_PER_FT, isRestDay, SUNDAY_WORDS, ROP_SCALE } from "../drilling/pace";
 import { collapseSeverity, openRunning, runningAt } from "../hidden/quicksand";
 import { SURVEYS as ALL_SURVEYS } from "../../content/geography/surveys";
 
@@ -2079,8 +2079,11 @@ export const rig: System<Json> = {
       const before = w.depthFt;
       // Step 5.2: Sunday, the crew rests: work in hand is finished, nothing new is begun (drilling/pace.ts).
       const sunday = isRestDay(toCalendar(ctx.now).weekday);
-      if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy && !sunday) doAgreed(ctx, w); }
-      else if (!w.busy && w.status === "drilling" && !sunday) {
+      const finished = !!w.busy && ctx.now >= w.busy.until;
+      if (finished) complete(ctx, w, w.busy!.op);
+      // Pipe agreed while the bailer was in the hole, or on a Sunday, is run on the first working tick it can be.
+      if (st.crew.agreed && !w.busy && !sunday && w.status === "drilling") doAgreed(ctx, w);
+      else if (!finished && !w.busy && w.status === "drilling" && !sunday) {
         // Step 5.2: rig, engine and boiler break down now and then while the rig works: the driller has it, or
         // the player feeds or drives (a rig nobody works stands, and does not wear).
         const working = w.auto || w.feeding || !!w.drive;
@@ -2332,6 +2335,14 @@ export const rig: System<Json> = {
       const r = st.crew.pending;
       if (!r || r.id !== (c.payload as { id?: number })?.id) throw new CommandRejected("He has nothing waiting on you.");
       const w = well(ctx);
+      // Step 5.2: agreed on a Sunday, pipe is run first thing Monday; a fishing job waits for Monday's order.
+      if (restDay(ctx) && (r.kind === "case" || r.kind === "drive") && w.status === "drilling" && !w.drive) {
+        st.crew.agreed = { kind: r.kind, wellId: w.id };
+        st.crew.pending = null;
+        note(ctx, w.id, "acted", `${r.kind === "case" ? "Running the pipe" : "Driving the pipe"} on Monday, when the crew is back.`);
+        return;
+      }
+      if (restDay(ctx) && r.kind === "fish") throw new CommandRejected(SUNDAY_WORDS);
       // Agreed while the bailer is in the hole: he does it as soon as it is out. Otherwise, if it
       // cannot be done, the advice stays where it was, waiting on you.
       if ((r.kind === "case" || r.kind === "drive") && afterThisJob(ctx, w, r.kind)) { st.crew.pending = null; return; }
@@ -2500,11 +2511,17 @@ export const rig: System<Json> = {
 };
 
 /** Every company command: refused once the campaign has ended; the position reviewed after. */
+/** Step 5.2: the commands that set the crew to work; refused on Sunday. */
+const SUNDAY_WORK = new Set(["rig.bail", "rig.dress", "rig.case", "rig.drive", "rig.driveOn", "rig.fish"]);
+const restDay = (ctx: Ctx) => isRestDay(toCalendar(ctx.now).weekday);
+
 function guarded(commands: Record<string, (ctx: Ctx, c: Command) => void>): Record<string, (ctx: Ctx, c: Command) => void> {
   const out: Record<string, (ctx: Ctx, c: Command) => void> = {};
   for (const [type, fn] of Object.entries(commands)) {
     out[type] = (ctx, c) => {
       if (S(ctx).outcome.endedAt !== null) throw new CommandRejected("The company is finished. Start a new campaign from the Campaign menu.");
+      // Step 5.2: on Sunday the crew rests: no work is begun by the player's order either.
+      if (SUNDAY_WORK.has(type) && restDay(ctx)) throw new CommandRejected(SUNDAY_WORDS);
       fn(ctx, c);
       review(ctx);
     };

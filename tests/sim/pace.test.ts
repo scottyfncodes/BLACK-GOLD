@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CAMPAIGN_START, gameEngine, operationsOf, printedMap, toCalendar, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 import { post } from "../../src/sim/company/ledger";
-import { BREAKDOWN, isRestDay } from "../../src/sim/drilling/pace";
+import { BREAKDOWN, isRestDay, SUNDAY_WORDS } from "../../src/sim/drilling/pace";
 
 /**
  * Step 5.2: the crew's Sunday and the rig's breakdowns (src/sim/drilling/pace.ts). No hole is made on a
@@ -113,5 +113,32 @@ describe("Sunday and breakdowns (step 5.2)", () => {
       days += 20;
     }
     expect(days).toBeGreaterThanOrEqual(120);
+  });
+
+  it("on Sunday the player's orders to work are refused in the crew's words; pipe agreed then is run on Monday", () => {
+    let w: WorldState | null = null;
+    for (let i = 0; !w; i++) w = rigged(i);
+    // The driller makes some hole first (pipe needs open hole below the last shoe), then a Sunday morning.
+    cmd(w, "rig.auto", { on: true });
+    while (!(isRestDay(toCalendar(w.time).weekday) && toCalendar(w.time).hour === 10 && operationsOf(w).well!.depthFt > 120 && !operationsOf(w).well!.busy)) {
+      gameEngine.advance(w, w.time + 5);
+      const p = operationsOf(w).crew.pending;
+      if (p) cmd(w, "crew.decline", { id: p.id });
+    }
+    expect(operationsOf(w).well!.status).toBe("drilling");
+    const rejected = (r: { events: unknown[] }) => (r.events as { type: string; data?: { reason?: string } }[]).find((e) => e.type === "command.rejected")?.data?.reason;
+    for (const t of ["rig.bail", "rig.dress", "rig.case", "rig.fish"]) expect(rejected(cmd(w, t)), t).toBe(SUNDAY_WORDS);
+    expect(operationsOf(w).well!.busy).toBeFalsy();
+    // Advice to run pipe, agreed on Sunday: recorded, nothing done until Monday, then the pipe goes in.
+    const st = w.systems.operations as unknown as { crew: { pending: unknown }; well: { strings: unknown[] } };
+    st.crew.pending = { id: 999, kind: "case", t: w.time, wellId: operationsOf(w).well!.id, text: "test", costCents: 0 };
+    expect(rejected(cmd(w, "crew.accept", { id: 999 }))).toBeUndefined();
+    expect(operationsOf(w).well!.busy).toBeFalsy();
+    const strings = st.well.strings.length;
+    while (isRestDay(toCalendar(w.time + 60).weekday)) { gameEngine.advance(w, w.time + 60); expect(operationsOf(w).well!.busy).toBeFalsy(); }
+    gameEngine.advance(w, w.time + 70);
+    expect(operationsOf(w).well!.busy?.op).toBe("case");
+    gameEngine.advance(w, w.time + 3 * 24 * 60);
+    expect(st.well.strings.length).toBe(strings + 1);
   });
 });

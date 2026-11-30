@@ -159,7 +159,9 @@ export function RigView({ runtime, snap, onClose }: Props) {
   const canCase = !!nextPipe && well.depthFt - well.casedFt >= MIN_STRING_FT;
   // Step 5.2: a repair says what broke; on Sunday the crew rests.
   const busy = well.busy ? (well.busy.op === "repair" && well.busy.what ? `${well.busy.what}; repairing` : OPS[well.busy.op] ?? null) : null;
-  const sunday = isRestDay(toCalendar(snap.time).weekday) && !well.busy && (well.status === "drilling" || well.status === "stuck");
+  // Step 5.2: on Sunday the crew rests; work in hand finishes, and no work is begun (the sim refuses it too).
+  const restDay = isRestDay(toCalendar(snap.time).weekday);
+  const sunday = restDay && !well.busy && (well.status === "drilling" || well.status === "stuck");
   const speeds: [Speed, string][] = [["paused", "Pause"], ["1x", "1×"], ["4x", "4×"], ["16x", "16×"]];
   // Nobody on the line for an hour or more: say so, plainly and in red.
   const idle = well.status === "drilling" && !well.auto && !well.busy && well.idleTicks >= 12;
@@ -191,7 +193,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
   return (
     <div class="rig" role="dialog" aria-label={`The rig: ${well.name}`}>
       <div class="rig-stage" ref={stage}>
-        <canvas ref={canvas} role="img" data-testid="rig-scene" aria-label={`${well.name}, ${wholeFeet(well.depthFt)} feet. ${busy ?? (well.status === "drilling" ? lineWord : well.status)}.`} />
+        <canvas ref={canvas} role="img" data-testid="rig-scene" aria-label={`${well.name}, ${wholeFeet(well.depthFt)} feet. ${busy ?? (sunday ? "The crew rests" : well.status === "drilling" ? lineWord : well.status)}.`} />
       </div>
 
       <header class="rig-top">
@@ -235,7 +237,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
           ) : well.status === "stuck" && !well.busy && collapse ? (
             <div class="rig-row rig-row-two" data-testid="collapse">
               {collapse.attempts < DRIVE.swageAttempts ? (
-                <button type="button" class="button button-primary" data-testid="swage" onClick={act("rig.fish")}>Swaging job<small>{DRIVE.swageDays} days · ${DRIVE.swageCents / 100} · no promise</small></button>
+                <button type="button" class="button button-primary" data-testid="swage" disabled={restDay} onClick={act("rig.fish")}>Swaging job<small>{DRIVE.swageDays} days · ${DRIVE.swageCents / 100} · no promise</small></button>
               ) : (
                 <p class="meta rig-lost">Nothing left in the hole to take hold of.</p>
               )}
@@ -243,7 +245,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
             </div>
           ) : well.status === "stuck" && !well.busy ? (
             <div class="rig-row">
-              <button type="button" class="button button-primary" onClick={act("rig.fish")}>Fishing job<small>8 hours · ${COSTS.fishing}</small></button>
+              <button type="button" class="button button-primary" disabled={restDay} onClick={act("rig.fish")}>Fishing job<small>8 hours · ${COSTS.fishing}</small></button>
               <button type="button" class="button" onClick={act("rig.abandon")}>Abandon the hole</button>
             </div>
           ) : drive && !busy ? (
@@ -258,7 +260,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
               <div class="rig-row">
                 {job ? <p class="meta">The pipe is {cap1(job.operator)}'s: where it is set is its call.</p> : <>
                 <button type="button" class="button button-primary" data-testid="set-drive" onClick={act("rig.setDrive")}>Set it here<small>{wholeFeet(drive.shoeFt)} ft</small></button>
-                <button type="button" class="button" data-testid="drive-on" disabled={!drive.refused || drive.pounding} onClick={act("rig.driveOn")}>Drive on<small>{drive.pounding ? "pounding" : "past refusal"}</small></button>
+                <button type="button" class="button" data-testid="drive-on" disabled={!drive.refused || drive.pounding || restDay} onClick={act("rig.driveOn")}>Drive on<small>{drive.pounding ? "pounding" : "past refusal"}</small></button>
                 <button type="button" class="button" onClick={act("rig.abandon")}>Abandon<small>the hole</small></button></>}
                 {!hired && <button type="button" class="button" data-testid="driller" aria-pressed={well.auto} onClick={act("rig.auto", { on: !well.auto })}>{well.auto ? "Take the controls" : "Let the driller"}<small>A</small></button>}
               </div>
@@ -275,11 +277,11 @@ export function RigView({ runtime, snap, onClose }: Props) {
                 <p class="meta">The contractor's crew works the line. The company directs the hole: pipe, how deep, or to stop.{byFoot ? " By the foot, stuck tools and lost holes are the contractor's." : " By the day, every day is the company's."}</p>
               </div>
               <div class="rig-row">
-                <button type="button" class="button" disabled={!!busy || well.status !== "drilling" || !canCase} onClick={act("rig.case")}>{nextPipe ? `Set ${nextPipe.name}` : "No pipe left"}<small>{nextPipe ? `$${caseCost}` : "open hole"}</small></button>
+                <button type="button" class="button" disabled={!!busy || restDay || well.status !== "drilling" || !canCase} onClick={act("rig.case")}>{nextPipe ? `Set ${nextPipe.name}` : "No pipe left"}<small>{nextPipe ? `$${caseCost}` : "open hole"}</small></button>
                 <button type="button" class="button" data-testid="hire-extend" disabled={snap.ops.cash < 300} onClick={act("hire.extend", { depositCents: 30_000 })}>Set $300 more aside<small>{byFoot ? `${Math.floor(30_000 / 60)} ft more` : `${Math.floor(30_000 / 2_100)} days more`}</small></button>
                 <button type="button" class="button" onClick={act("rig.abandon")}>Stop here<small>plug the hole</small></button>
                 {sandBack && nextPipe && well.status === "drilling" && (
-                  <button type="button" class="button rig-row-span" data-testid="drive-start" disabled={!!busy} onClick={startDrive}>Drive the {nextPipe.name} instead<small>about ${driveCost}{head ? "" : `, with a drive head ($${DRIVE.headCents / 100})`}</small></button>
+                  <button type="button" class="button rig-row-span" data-testid="drive-start" disabled={!!busy || restDay} onClick={startDrive}>Drive the {nextPipe.name} instead<small>about ${driveCost}{head ? "" : `, with a drive head ($${DRIVE.headCents / 100})`}</small></button>
                 )}
               </div>
               <div class="rig-speeds" role="radiogroup" aria-label="Rig speed">
@@ -298,7 +300,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
               )}
               <div class="feel" aria-live="polite">
                 <div class="dial" aria-hidden="true"><div class="band" /><div class="needle" style={{ transform: `rotate(${needle * 70}deg)` }} /></div>
-                <div class="feel-text"><b class={slack < 0 || slack > SWEET_FT ? "red" : ""}>{well.status === "drilling" && !busy ? lineWord : busy ?? "Waiting"}</b><canvas ref={trace} class="trace" aria-hidden="true" /></div>
+                <div class="feel-text"><b class={!sunday && (slack < 0 || slack > SWEET_FT) ? "red" : ""}>{sunday ? "The crew rests" : well.status === "drilling" && !busy ? lineWord : busy ?? "Waiting"}</b><canvas ref={trace} class="trace" aria-hidden="true" /></div>
               </div>
               <button
                 type="button"
@@ -318,16 +320,16 @@ export function RigView({ runtime, snap, onClose }: Props) {
                 Feed the line<small>hold · Space</small>
               </button>
               <div class="rig-row">
-                <button type="button" class="button" disabled={!!busy || well.status !== "drilling"} onClick={act("rig.bail")}>Bail<small>B · sample</small></button>
-                <button type="button" class="button" disabled={!!busy || well.status !== "drilling"} onClick={act("rig.dress")}>Dress bit<small>D</small></button>
+                <button type="button" class="button" disabled={!!busy || restDay || well.status !== "drilling"} onClick={act("rig.bail")}>Bail<small>B · sample</small></button>
+                <button type="button" class="button" disabled={!!busy || restDay || well.status !== "drilling"} onClick={act("rig.dress")}>Dress bit<small>D</small></button>
                 {job ? (
                   <button type="button" class="button" data-testid="client-withdraw" onClick={act("contract.withdraw")}>Take the rig off<small>{job.form === "footage" ? "earns nothing" : "paid to today"}</small></button>
                 ) : (
-                  <button type="button" class="button" disabled={!!busy || well.status !== "drilling" || !canCase} onClick={act("rig.case")}>{nextPipe ? `Set ${nextPipe.name}` : "No pipe left"}<small>{nextPipe ? `$${caseCost}` : "open hole"}</small></button>
+                  <button type="button" class="button" disabled={!!busy || restDay || well.status !== "drilling" || !canCase} onClick={act("rig.case")}>{nextPipe ? `Set ${nextPipe.name}` : "No pipe left"}<small>{nextPipe ? `$${caseCost}` : "open hole"}</small></button>
                 )}
                 <button type="button" class={`button ${idle ? "button-primary" : ""}`} data-testid="driller" aria-pressed={well.auto} disabled={well.status !== "drilling" && well.status !== "rigging"} onClick={act("rig.auto", { on: !well.auto })}>{well.auto ? (well.status === "rigging" ? "Driller ready" : "Take the controls") : "Let the driller"}<small>{well.status === "rigging" && well.auto ? "when it's up" : "A"}</small></button>
                 {!job && sandBack && nextPipe && well.status === "drilling" && (
-                  <button type="button" class="button rig-row-span" data-testid="drive-start" disabled={!!busy} onClick={startDrive}>Drive the {nextPipe.name} instead<small>about ${driveCost}{head ? "" : `, with a drive head ($${DRIVE.headCents / 100})`}</small></button>
+                  <button type="button" class="button rig-row-span" data-testid="drive-start" disabled={!!busy || restDay} onClick={startDrive}>Drive the {nextPipe.name} instead<small>about ${driveCost}{head ? "" : `, with a drive head ($${DRIVE.headCents / 100})`}</small></button>
                 )}
               </div>
               <div class="rig-speeds" role="radiogroup" aria-label="Rig speed">

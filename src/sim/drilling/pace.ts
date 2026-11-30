@@ -44,6 +44,9 @@ export const SUNDAY_REST = true;
 /** Sunday, by the calendar's weekday (0 = Sunday). */
 export const isRestDay = (weekday: number) => SUNDAY_REST && weekday === 0;
 
+/** What the rig says on Sunday, and why work ordered then is refused. */
+export const SUNDAY_WORDS = "Sunday: the crew rests. Work begins again at midnight.";
+
 /**
  * Breakdowns of rig, engine and boiler while the rig works. Causes and lengths from the Edenburg
  * diary [D]; how often is calibrated to its frequency [EST: about one in two weeks of a rig's
