@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { tapKm } from "./world";
 
 /**
  * M10a through the UI, on phone and desktop: what getting oil to market will cost is shown before
@@ -16,21 +17,6 @@ async function skipOnce(page: Page) {
   await rt(page, (g) => g.setSpeed("skip"));
   await expect.poll(async () => (await snap(page)).speed, { timeout: 15_000 }).toBe("paused");
 }
-async function tapKm(page: Page, x: number, y: number) {
-  const map = page.getByTestId("map");
-  for (let i = 0; i < 5; i++) {
-    await map.scrollIntoViewIfNeeded();
-    const box = (await map.boundingBox())!;
-    const [cx, cy, s] = (await map.getAttribute("data-view"))!.split(",").map(Number);
-    const px = (x - cx!) * s! + box.width / 2, py = (y - cy!) * s! + box.height / 2;
-    if (px > 24 && px < box.width - 24 && py > 90 && py < box.height - 24) { await map.click({ position: { x: px, y: py } }); return; }
-    const before = await map.getAttribute("data-view");
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await expect(map).not.toHaveAttribute("data-view", before!);
-  }
-  throw new Error(`(${x}, ${y}) km is not on the map`);
-}
-
 test("hauling is quoted before leasing, and a producing well's account and valve are in its notes", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");

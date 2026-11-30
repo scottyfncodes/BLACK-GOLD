@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { GameRuntime, Snapshot } from "../app/runtime";
 import { SURVEYS } from "../content/geography/surveys";
 import { JEFFERSON_1890, regionSizeKm } from "../content/geography/jefferson1890";
 import { drawManuscript, drawPrint, FIELD_SCALE, hitTest, toKm, type MapView, type Selection } from "../render/plate/map";
 import { drawLife } from "../render/plate/life";
 import { drawHaul } from "../render/plate/haul";
+import { drawGuide, frameOn, pointerAt, type GuidePointer, type GuideTarget } from "../render/plate/guide";
 import type { Pt } from "../render/plate/kit";
 import { devOverlay } from "./devHook";
 
@@ -21,11 +23,12 @@ interface Props {
   setTool: (t: Tool) => void;
   onOpenRig: () => void;
   hirePlan?: HirePlan;
-  /**
-   * On a phone the notes sit below the map: a line on the map itself says what to do next, or
-   * names what is selected and leads down to its notes.
-   */
-  cue?: { text: string; action?: { label: string; onClick: () => void } } | null;
+  /** The guide card laid over the top of the map (src/ui/Guide.tsx). */
+  guide?: ComponentChildren;
+  /** Where the next step lies: ringed in view, pointed at from the edge when out of it. */
+  targets?: readonly GuideTarget[];
+  /** The interpretation tools (a line of section, a prospect), offered once the company knows something to draw. */
+  tools?: boolean;
 }
 
 const REGION = regionSizeKm(JEFFERSON_1890);
@@ -34,10 +37,12 @@ const SURVEYED = (() => {
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 })();
 const MAX_SCALE = 140;
+const FLY_MS = 520;
+const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Cache { canvas: HTMLCanvasElement; view: MapView; dpr: number; print: unknown }
 
-export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, onOpenRig, hirePlan = null, cue }: Props) {
+export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, onOpenRig, hirePlan = null, guide, targets = [], tools = true }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState<Pt | null>(null);
@@ -45,8 +50,10 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
   const cache = useRef<Cache | null>(null);
   const dirty = useRef(true);
   const settle = useRef<number | undefined>(undefined);
-  const latest = useRef({ snap, selection, draft, tool, setTool, onOpenRig, hirePlan });
-  latest.current = { snap, selection, draft, tool, setTool, onOpenRig, hirePlan };
+  const pointers = useRef<GuidePointer[]>([]);
+  const fly = useRef<{ from: [number, number]; to: [number, number]; t0: number; built: number } | null>(null);
+  const latest = useRef({ snap, selection, draft, tool, setTool, onOpenRig, hirePlan, targets });
+  latest.current = { snap, selection, draft, tool, setTool, onOpenRig, hirePlan, targets };
 
   const minScale = () => { const v = view.current!; return Math.min(v.w / REGION.width, v.h / REGION.height) * 0.98; };
   const clampView = () => {
@@ -55,6 +62,30 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
     const hw = v.w / 2 / v.scale, hh = v.h / 2 / v.scale;
     v.cx = hw * 2 >= REGION.width ? REGION.width / 2 : Math.max(hw, Math.min(REGION.width - hw, v.cx));
     v.cy = hh * 2 >= REGION.height ? REGION.height / 2 : Math.max(hh, Math.min(REGION.height - hh, v.cy));
+  };
+
+  /** The map's height hidden from the player: under the guide card at its top, under a phone's clock bar at its foot. */
+  const insets = () => {
+    const el = wrap.current;
+    if (!el) return { top: 0, bottom: 0, card: null };
+    const over = el.querySelector<HTMLElement>(".guide");
+    const card = over ? { x0: over.offsetLeft, x1: over.offsetLeft + over.offsetWidth, bottom: over.offsetTop + over.offsetHeight } : null;
+    const top = card?.bottom ?? 0;
+    const clock = document.querySelector("footer.clock")?.getBoundingClientRect(), m = el.getBoundingClientRect();
+    const bottom = clock && clock.left < m.right && clock.right > m.left ? Math.max(0, Math.min(m.height - top - 40, m.bottom - clock.top)) : 0;
+    return { top, bottom, card };
+  };
+  /**
+   * The opening frame: the surveyed prairie at field scale, where names and notes are legible, moved
+   * as little as it takes to show where the next step lies.
+   */
+  const openView = (w: number, h: number) => {
+    const sx = SURVEYED.x1 - SURVEYED.x0, sy = SURVEYED.y1 - SURVEYED.y0;
+    view.current = { w, h, cx: (SURVEYED.x0 + SURVEYED.x1) / 2, cy: (SURVEYED.y0 + SURVEYED.y1) / 2, scale: Math.max(FIELD_SCALE + 4, Math.min(w / (sx * 1.04), h / (sy * 1.04))) };
+    clampView();
+    const { top, bottom } = insets();
+    Object.assign(view.current, frameOn(view.current, latest.current.targets, top, bottom));
+    clampView();
   };
 
   const rebuildPrint = () => {
@@ -89,12 +120,8 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
       cv.height = Math.round(h * dpr);
       cv.style.width = `${w}px`;
       cv.style.height = `${h}px`;
-      if (!view.current) {
-        const sx = SURVEYED.x1 - SURVEYED.x0, sy = SURVEYED.y1 - SURVEYED.y0;
-        // Open on the surveyed prairie at field scale, where names and notes are legible.
-        view.current = { w, h, cx: (SURVEYED.x0 + SURVEYED.x1) / 2, cy: (SURVEYED.y0 + SURVEYED.y1) / 2, scale: Math.max(FIELD_SCALE + 4, Math.min(w / (sx * 1.04), h / (sy * 1.04))) };
-      } else Object.assign(view.current, { w, h });
-      clampView();
+      if (!view.current) openView(w, h);
+      else { Object.assign(view.current, { w, h }); clampView(); }
       rebuildPrint();
     };
     const ro = new ResizeObserver(resize);
@@ -105,6 +132,16 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
       // The plate is alive (smoke, the train, the party, daylight), so it redraws every frame.
       if (!view.current || !cache.current) return;
       dirty.current = false;
+      // Gliding to a place a pointer named: ease the view there, reprinting the sheet as it goes.
+      const f = fly.current;
+      if (f) {
+        const now = performance.now(), t = Math.min(1, (now - f.t0) / FLY_MS), e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+        view.current.cx = f.from[0] + (f.to[0] - f.from[0]) * e;
+        view.current.cy = f.from[1] + (f.to[1] - f.from[1]) * e;
+        clampView();
+        if (t >= 1) { fly.current = null; rebuildPrint(); }
+        else if (now - f.built > 90) { f.built = now; rebuildPrint(); }
+      }
       const v = view.current, c = cache.current, dpr = Math.min(window.devicePixelRatio || 1, 2);
       const ctx = cv.getContext("2d")!;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -123,14 +160,29 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
       drawManuscript(ctx, v, { knowledge: s.knowledge, print: s.print, selection: sel, draft: d, leased, rivalLeased });
       drawHaul(ctx, v, { anim: (performance.now() - started) / 1000, time: s.time, producers: s.ops.production.producers, rivals: s.ops.rush.wells, haul: s.ops.haul });
       drawLife(ctx, v, { anim: (performance.now() - started) / 1000, gameTime: s.time, knowledge: s.knowledge, wells: s.ops.well ? [...s.ops.past, s.ops.well] : s.ops.past, producing: s.ops.production.producers.map((p) => p.wellId), rivals: s.ops.rush.wells });
+      // The guide: drawn while the player is choosing, kept out of the way while a tool is in hand.
+      const { bottom, card } = insets();
+      pointers.current = latest.current.tool === "select" ? drawGuide(ctx, v, { targets: latest.current.targets, anim: still() ? 0 : (performance.now() - started) / 1000, card, insetBottom: bottom }) : [];
+      // For end-to-end tests, as data-view: where the pointers are, so a test can tap one, or tap past them.
+      const sig = pointers.current.map((p) => `${p.target.id}:${Math.round(p.box.x0)},${Math.round(p.box.y0)},${Math.round(p.box.x1)},${Math.round(p.box.y1)}`).join(" ");
+      if (cv.dataset.pointers !== sig) cv.dataset.pointers = sig;
       devOverlay()?.map(ctx, v, runtime.currentWorld.seed);
     };
     raf = requestAnimationFrame(frame);
     return () => { ro.disconnect(); cancelAnimationFrame(raf); window.clearTimeout(settle.current); };
   }, [runtime]);
 
-  // A new world (new campaign, load) means a new printed map.
-  useEffect(() => { if (cache.current && cache.current.print !== snap.print) rebuildPrint(); dirty.current = true; }, [snap.print, snap.rev, selection, draft]);
+  // A new world (new campaign, load) means a new printed map, opened afresh. Laid out before paint, so
+  // the view never moves after the player (or a test) has seen where things are.
+  useLayoutEffect(() => {
+    if (cache.current && cache.current.print !== snap.print) {
+      const v = view.current!;
+      fly.current = null;
+      openView(v.w, v.h);
+      rebuildPrint();
+    }
+    dirty.current = true;
+  }, [snap.print, snap.rev, selection, draft]);
 
   // Gestures: drag to pan, pinch or wheel to zoom, tap to act.
   useEffect(() => {
@@ -152,6 +204,7 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
       scheduleSettle();
     };
     const down = (e: PointerEvent) => {
+      fly.current = null;
       cv.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, local(e));
       if (pts.size === 1) start = { ...local(e), t: performance.now(), moved: false };
@@ -221,6 +274,12 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
         if (!reason) { const ps = runtime.snapshot().knowledge.interp.prospects; onSelect({ kind: "prospect", id: ps[ps.length - 1]!.id }); }
         return;
       }
+      const p = pointerAt(pointers.current, px, py);
+      if (p) {
+        fly.current = { from: [v.cx, v.cy], to: [p.target.x, p.target.y], t0: performance.now(), built: performance.now() };
+        if (still()) fly.current.t0 -= FLY_MS;
+        return;
+      }
       onSelect(hitTest(v, { knowledge: s.knowledge, print: s.print, selection: null, draft: null, rivals: s.ops.rush.wells }, px, py));
     };
     cv.addEventListener("pointerdown", down);
@@ -262,9 +321,11 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
 
   return (
     <figure class="fig fig-map">
-      <div class="map-tools" role="toolbar" aria-label="Map tools">
-        <button type="button" class="tool" aria-pressed={tool === "section"} onClick={() => { setDraft(null); setTool(tool === "section" ? "select" : "section"); }}>Draw section</button>
-        <button type="button" class="tool" aria-pressed={tool === "prospect"} onClick={() => { setDraft(null); setTool(tool === "prospect" ? "select" : "prospect"); }}>Mark prospect</button>
+      <div class={`map-tools${tools ? "" : " map-tools-zoom"}`} role="toolbar" aria-label="Map tools">
+        {tools && <>
+          <button type="button" class="tool" aria-pressed={tool === "section"} onClick={() => { setDraft(null); setTool(tool === "section" ? "select" : "section"); }}>Draw section</button>
+          <button type="button" class="tool" aria-pressed={tool === "prospect"} onClick={() => { setDraft(null); setTool(tool === "prospect" ? "select" : "prospect"); }}>Mark prospect</button>
+        </>}
         <span class="tool-gap" />
         <button type="button" class="tool tool-sq" aria-label="Zoom out" onClick={zoomButton(1 / 1.5)}>−</button>
         <button type="button" class="tool tool-sq" aria-label="Zoom in" onClick={zoomButton(1.5)}>+</button>
@@ -278,12 +339,7 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
           aria-label={`Map of ${JEFFERSON_1890.name}, 1890: the published survey with the company's notes in red. ${snap.knowledge.evidence.length} notes recorded.`}
         />
         {hint && <p class="map-hint" role="status">{hint}</p>}
-        {!hint && cue && (
-          <p class="map-cue" data-testid="map-cue">
-            <span>{cue.text}</span>
-            {cue.action && <button type="button" class="map-cue-act" onClick={cue.action.onClick}>{cue.action.label}</button>}
-          </p>
-        )}
+        {!hint && guide}
       </div>
       <figcaption><b>FIG. 1.</b> The prairie south of Beaumont. Print is the county survey; red is the company's own hand.</figcaption>
     </figure>

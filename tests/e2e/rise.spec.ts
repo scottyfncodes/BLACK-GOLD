@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fundedCampaign, loadWorld } from "./world";
+import { fundedCampaign, loadWorld, tapKm } from "./world";
 
 /**
  * M9a through the UI on phone and desktop: after a hole goes through the rock under Big Hill to the
@@ -16,21 +16,6 @@ type Snap = { speed: string; ops: { well: { status: string } | null; crew: { pen
 type Runtime = { snapshot(): Snap; newCampaign(s: string): Promise<void>; command(t: string, p: unknown): string | null; setSpeed(s: string): void };
 const rt = <T,>(page: Page, fn: (g: Runtime, arg: never) => T, arg?: unknown) => page.evaluate(([f, a]) => new Function("g", "a", `return (${f})(g, a)`)((window as unknown as { blackGold: Runtime }).blackGold, a), [fn.toString(), arg] as const) as Promise<Awaited<T>>;
 const snap = (page: Page) => rt(page, (g) => g.snapshot());
-
-async function tapKm(page: Page, x: number, y: number) {
-  const map = page.getByTestId("map");
-  for (let i = 0; i < 6; i++) {
-    await map.scrollIntoViewIfNeeded();
-    const box = (await map.boundingBox())!;
-    const [cx, cy, s] = (await map.getAttribute("data-view"))!.split(",").map(Number);
-    const px = (x - cx!) * s! + box.width / 2, py = (y - cy!) * s! + box.height / 2;
-    if (px > 24 && px < box.width - 24 && py > 24 && py < box.height - 24) { await map.click({ position: { x: px, y: py } }); return; }
-    const before = await map.getAttribute("data-view");
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await expect(map).not.toHaveAttribute("data-view", before!);
-  }
-  throw new Error(`(${x}, ${y}) km is not on the map`);
-}
 
 test("the case for a rise: seen, what we make of it, and what is not known", async ({ page }) => {
   test.setTimeout(120_000);

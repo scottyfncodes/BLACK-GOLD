@@ -26,3 +26,31 @@ export function fundedCampaign(seed: string, extraCents: number): WorldState {
   post(ledger, w.time, "opening", "Test fixture (step 5.2): capital to drill the hole out", [{ account: "cash", cents: extraCents }, { account: "equity", cents: -extraCents }]);
   return w;
 }
+
+/**
+ * Tap a place on the map given in km. Zooms out first if the place is off the map or hidden from the
+ * player's finger: under the guide card, under a phone's clock bar, or under one of the guide's pointers.
+ */
+export async function tapKm(page: Page, x: number, y: number): Promise<void> {
+  const map = page.getByTestId("map");
+  for (let i = 0; i < 6; i++) {
+    await map.scrollIntoViewIfNeeded();
+    const box = (await map.boundingBox())!;
+    const [cx, cy, s] = (await map.getAttribute("data-view"))!.split(",").map(Number);
+    const px = (x - cx!) * s! + box.width / 2, py = (y - cy!) * s! + box.height / 2;
+    const clear = px > 24 && px < box.width - 24 && py > 24 && py < box.height - 24 && await page.evaluate(([ax, ay, lx, ly]) => {
+      const cv = document.querySelector<HTMLCanvasElement>("canvas.map")!;
+      // Nothing laid over the map at the place, or a finger's width around it.
+      for (const [dx, dy] of [[0, 0], [-12, 0], [12, 0], [0, -12], [0, 12]] as const) if (document.elementFromPoint(ax! + dx, ay! + dy) !== cv) return false;
+      return !(cv.dataset.pointers ?? "").split(" ").filter(Boolean).some((p) => {
+        const [x0, y0, x1, y1] = p.slice(p.lastIndexOf(":") + 1).split(",").map(Number);
+        return lx! > x0! - 8 && lx! < x1! + 8 && ly! > y0! - 8 && ly! < y1! + 8;
+      });
+    }, [box.x + px, box.y + py, px, py]);
+    if (clear) { await map.click({ position: { x: px, y: py } }); return; }
+    const before = await map.getAttribute("data-view");
+    await page.getByRole("button", { name: "Zoom out" }).click();
+    await expect(map).not.toHaveAttribute("data-view", before!);
+  }
+  throw new Error(`(${x}, ${y}) km is not on the map, or is hidden`);
+}

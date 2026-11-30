@@ -8,13 +8,17 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("date")).toHaveText("Wednesday, 1 January 1890");
 });
 
-test("opens on New Year's Day 1890, paused, on Plate I with the map and an empty section", async ({ page }) => {
+test("opens on New Year's Day 1890, paused, on Plate I with the map and the road to first oil", async ({ page }) => {
   await expect(page.getByTestId("clock")).toHaveText("06:00");
   await expect(page.getByRole("radio", { name: "Pause" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("heading", { name: "Jefferson County, Texas" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Map of Jefferson County/ })).toBeVisible();
-  await expect(page.getByText("No line of section yet")).toBeVisible();
-  await expect(page.getByText("Blank paper means unknown, not empty.")).toBeVisible();
+  await expect(page.getByTestId("road")).toHaveAttribute("data-station", "scout");
+  await expect(page.getByTestId("guide-text")).toHaveText("Tap the land by a ringed hill.");
+  // Nothing known yet, so nothing to draw a section from: the section and its tools wait.
+  await expect(page.getByText("No line of section yet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Draw section" })).toHaveCount(0);
+  await expect(page.getByText("Blank paper means unknown, not empty.")).toBeAttached();
 });
 
 test("time runs at each speed and stops when paused", async ({ page }) => {
@@ -106,7 +110,7 @@ test("layout: no horizontal scroll, touch-sized controls", async ({ page }) => {
     expect(box.height, name).toBeGreaterThanOrEqual(44);
     expect(box.width, name).toBeGreaterThanOrEqual(44);
   }
-  for (const name of ["Draw section", "Mark prospect", "Zoom in", "Zoom out"]) {
+  for (const name of ["Zoom in", "Zoom out"]) {
     const box = (await page.getByRole("button", { name }).boundingBox())!;
     expect(box.height, name).toBeGreaterThanOrEqual(44);
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatClock, formatDate, type GameRuntime, type Snapshot, type Speed } from "../app/runtime";
 import type { Selection } from "../render/plate/map";
 import { wholeFeet } from "../sim";
@@ -12,7 +12,9 @@ import { rigWell } from "./rigWell";
 import { OfferSheet } from "./Contracting";
 import { RigView } from "./RigView";
 import { SectionFigure } from "./SectionFigure";
-import { nextStep } from "./advice";
+import { firstSentence, keepInitials, nextStep } from "./advice";
+import { GuideCard, guideAct, signsOn } from "./Guide";
+import { guideTargets, roadStation } from "./road";
 import { SURVEYS } from "../content/geography/surveys";
 
 function useSnapshot(runtime: GameRuntime): Snapshot {
@@ -71,8 +73,6 @@ function dateParts(t: number) {
 const rate = (d: number) => (d % 1 ? d.toFixed(2) : String(d));
 const usd = (n: number) => "$" + Math.floor(n).toLocaleString("en-US");
 const cashWords = (snap: Snapshot) => `${usd(snap.ops.cash)} in hand${snap.ops.debt > 0 ? `, ${usd(Math.ceil(snap.ops.debt))} owed to the bank` : ""}`;
-
-const firstSentence = (t: string) => { const i = t.search(/[.:]\s/); return i > 0 && i < t.length - 2 ? t.slice(0, i + 1) : t; };
 
 /** What a selection is called, for the line on the map. */
 function selectionName(snap: Snapshot, s: Selection): string | null {
@@ -157,14 +157,6 @@ export function App({ runtime }: { runtime: GameRuntime }) {
 
   const showRig = rigOpen && !!rigWell(snap.ops);
 
-  // On a phone the notes are below the map: the map carries the next step, or names the selection
-  // and leads down to it. (Hidden by CSS where the notes stand beside the map.)
-  const toNotes = useCallback(() => document.querySelector(".notes")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
-  const named = selectionName(snap, selection);
-  const cue = named
-    ? { text: named, action: { label: "Its notes ↓", onClick: toNotes } }
-    : snap.ops.outcome.endedAt !== null ? null
-    : { text: `Next: ${firstSentence(nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" }))}`, action: { label: "More ↓", onClick: toNotes } };
   // Staking is done on the map: bring it back into view if the notes had been scrolled to.
   const stake = useCallback((plan: HirePlan = null) => {
     setToolState("stake");
@@ -172,6 +164,33 @@ export function App({ runtime }: { runtime: GameRuntime }) {
     const map = document.querySelector(".fig-map");
     if (map && map.getBoundingClientRect().top < 0) map.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
+
+  // The guide: the road to first oil, one short line, and on a phone the action itself (the notes are far
+  // below there). The map rings where the step lies.
+  const toNotes = useCallback(() => document.querySelector(".notes")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
+  const ended = snap.ops.outcome.endedAt !== null;
+  const station = roadStation(snap.ops, snap.knowledge, snap.time);
+  const targets = useMemo(() => guideTargets(station, snap.ops, snap.knowledge, snap.print, snap.time), [station, snap.rev, snap.print]);
+  const named = selectionName(snap, selection);
+  // A survey walked with nothing that gives oil away: say so beside its name, so the player looks on.
+  const walkedNote = selection?.kind !== "survey" || !snap.knowledge.evidence.some((e) => e.kind === "walked" && e.surveyId === selection.id) || signsOn(snap, selection.id, { rise: false }) ? null
+    : signsOn(snap, selection.id) ? "a rise, no gas seen" : "walked: nothing seen";
+  const guide = ended && !named ? null : (
+    <GuideCard
+      station={station}
+      text={ended ? null : keepInitials(firstSentence(nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" }, { lead: false })))}
+      name={named && keepInitials(named)}
+      note={walkedNote}
+      act={guideAct({ runtime, snap, selection, station, onStake: () => stake(), onOpenRig: openRig })}
+      onNotes={toNotes}
+    />
+  );
+  // Time is the next thing to give: someone is out for the company, the clock is stopped, and only time
+  // brings them back. (A hole being drilled has its own call, the rig.)
+  const waitingOnTime = snap.speed === "paused" && !ended && !snap.ops.crew.pending && !snap.ops.contracting.offer
+    && (!!snap.knowledge.task || !!snap.ops.contract || !!snap.ops.hire?.waiting);
+  // The interpretation tools wait until the company knows something to draw, and so, on a phone, does the section.
+  const learned = snap.knowledge.evidence.length > 0 || sections.length > 0 || snap.knowledge.interp.prospects.length > 0;
   return (
     <>
     {/* While the rig is open, the plate behind it is inert: not focusable, not announced. */}
@@ -182,9 +201,9 @@ export function App({ runtime }: { runtime: GameRuntime }) {
         <p class="plate-sub">The prairie south of Beaumont, {formatDate(snap.time, "long").replace(/^\w+, /, "")}</p>
       </header>
 
-      <div class="figs">
-        <MapFigure runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} tool={tool} setTool={setTool} onOpenRig={openRig} hirePlan={hirePlan} cue={cue} />
-        <SectionFigure runtime={runtime} snap={snap} line={line} />
+      <div class={`figs${learned ? "" : " figs-solo"}`}>
+        <MapFigure runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} tool={tool} setTool={setTool} onOpenRig={openRig} hirePlan={hirePlan} guide={guide} targets={targets} tools={learned} />
+        <SectionFigure runtime={runtime} snap={snap} line={line} learned={learned} />
       </div>
 
       <aside class="notes" aria-label="Field notes">
@@ -206,7 +225,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
         <RigLine runtime={runtime} snap={snap} onOpenRig={openRig} />
         <div class="speeds" role="radiogroup" aria-label="Game speed">
           {SPEEDS.map((s) => (
-            <button key={s.speed} type="button" role="radio" aria-checked={snap.speed === s.speed} title={s.title} class="speed" data-speed={s.speed} onClick={() => runtime.setSpeed(s.speed)}>
+            <button key={s.speed} type="button" role="radio" aria-checked={snap.speed === s.speed} title={s.title} class="speed" data-speed={s.speed} data-ready={s.speed === "skip" && waitingOnTime ? "" : undefined} onClick={() => runtime.setSpeed(s.speed)}>
               {s.label}
             </button>
           ))}

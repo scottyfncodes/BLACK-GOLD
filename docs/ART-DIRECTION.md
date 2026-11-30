@@ -107,6 +107,12 @@ Captions say what the figure shows and what it is based on.
   This bar is the one dark element on the page.
 - **Touch targets are at least 44 px. Phones use bottom sheets.** No information is hover-only: long-press gives the surveyor's reading.
 - **Canvas text is invisible to assistive tech.** The selected feature and its notes are always mirrored in HTML.
+- **The guide shows the way rather than explaining it** (`src/ui/Guide.tsx`, `src/render/plate/guide.ts`):
+  - a card over the map's top carries **the road to first oil** (Scout · Lease · Stake · Drill · Oil): the stops behind the company solid carmine, where it stands a carmine target, the road ahead dashed, as unproven ground is drawn;
+  - one short line of what to do; on a phone, where the notes are far below, the one action for what was tapped, as the plate's carmine primary;
+  - on the map, where the next step lies is **ringed in dotted carmine** (a survey is outlined instead), the dots walking slowly; a place out of view gets a carmine pointer at the map's edge, with its name, that glides the map there;
+  - it points only at public print and the company's own knowledge, never at hidden truth;
+  - when someone is out for the company and the clock is stopped, **Carry on** in the clock bar is filled carmine: the one thing to press.
 
 ---
 

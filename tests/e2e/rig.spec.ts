@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { tapKm } from "./world";
 
 /**
  * First Gusher: stake a well, raise the derrick, make hole by feeding the line, bail a
@@ -7,24 +8,6 @@ import { expect, test, type Page } from "@playwright/test";
 const SEED = "00000000b1ac0003";
 type Snap = { print: { hills: { x: number; y: number }[] }; ops: { cash: number; well: { status: string; depthFt: number; feeding: boolean } | null }; knowledge: { evidence: { kind: string }[] } };
 const snap = (page: Page) => page.evaluate(() => (window as unknown as { blackGold: { snapshot(): Snap } }).blackGold.snapshot());
-
-/** Tap a place given in km, zooming out first if it is off the visible map. */
-async function tapKm(page: Page, x: number, y: number) {
-  const map = page.getByTestId("map");
-  for (let i = 0; i < 4; i++) {
-    const box = (await map.boundingBox())!;
-    const [cx, cy, s] = (await map.getAttribute("data-view"))!.split(",").map(Number);
-    const px = (x - cx!) * s! + box.width / 2, py = (y - cy!) * s! + box.height / 2;
-    if (px > 24 && px < box.width - 24 && py > 24 && py < box.height - 24) {
-      await map.click({ position: { x: px, y: py } });
-      return;
-    }
-    const before = await map.getAttribute("data-view");
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await expect(map).not.toHaveAttribute("data-view", before!);
-  }
-  throw new Error(`(${x}, ${y}) km is not on the map`);
-}
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");

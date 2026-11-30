@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { tapKm } from "./world";
 import { SURVEYS, centroid } from "../../src/content/geography/surveys";
 
 /**
@@ -21,25 +22,6 @@ async function start(page: Page, seed: string) {
   await expect(page.getByTestId("date")).toBeVisible();
   await rt(page, (g, s: string) => g.newCampaign(s), seed);
   await expect(page.getByTestId("map")).toHaveAttribute("data-view", /,/);
-}
-
-/** Tap a place given in km, zooming out first if it is off the visible map. */
-async function tapKm(page: Page, x: number, y: number) {
-  const map = page.getByTestId("map");
-  for (let i = 0; i < 5; i++) {
-    await map.scrollIntoViewIfNeeded();
-    const box = (await map.boundingBox())!;
-    const [cx, cy, s] = (await map.getAttribute("data-view"))!.split(",").map(Number);
-    const px = (x - cx!) * s! + box.width / 2, py = (y - cy!) * s! + box.height / 2;
-    if (px > 24 && px < box.width - 24 && py > 24 && py < box.height - 24) {
-      await map.click({ position: { x: px, y: py } });
-      return;
-    }
-    const before = await map.getAttribute("data-view");
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await expect(map).not.toHaveAttribute("data-view", before!);
-  }
-  throw new Error(`(${x}, ${y}) km is not on the map`);
 }
 
 /** Skip until the clock stops by itself (an interrupt or the month's end). */
@@ -137,7 +119,9 @@ test("the driller can be engaged while the derrick is going up", async ({ page }
   await page.getByTestId("driller").click();
   await expect(page.getByTestId("driller")).toContainText("Driller ready");
   await page.getByRole("dialog", { name: /The rig/ }).getByRole("radio", { name: "16×" }).click();
-  await expect.poll(async () => (await snap(page)).status, { timeout: 20_000 }).toContain("The driller is making hole");
+  // Once the derrick is up, he makes hole: read from the well, not from the status line, which the next event
+  // (a bailing, a sample) overwrites within moments at 16×.
+  await expect.poll(async () => { const w = (await snap(page)).ops.well!; return w.auto && w.status !== "rigging" && w.depthFt > 15; }, { timeout: 20_000 }).toBe(true);
 });
 
 test("review scenario: broke with the rig after a dry hole, the books offer contract work and the company recovers", async ({ page }) => {

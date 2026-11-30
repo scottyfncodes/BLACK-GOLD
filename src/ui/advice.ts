@@ -8,7 +8,7 @@ import { CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, USED_RIG_PRICE, CAP_COST, 
 export interface AdviceInput {
   ops: OperationsView;
   paths: RecoveryPath[];
-  knowledge: Pick<KnowledgeView, "evidence">;
+  knowledge: Pick<KnowledgeView, "evidence" | "task">;
   formatDate: (t: number) => string;
   surveyName: (id: string) => string;
 }
@@ -17,7 +17,11 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const usd = (cents: number) => "$" + Math.ceil(cents / 100).toLocaleString("en-US");
 const borrowing = (cents: number) => (cents > 0 ? `, borrowing ${usd(cents)} from the bank (the books)` : "");
 
-export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: AdviceInput): string {
+/**
+ * The next step, in full. `lead: false` leaves out a line that only consoles or explains ("A dry hole
+ * still teaches you the ground."), for the map's card, which has room for the instruction alone.
+ */
+export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: AdviceInput, { lead: withLead = true } = {}): string {
   if (ops.outcome.ended) return "The company is finished. Start a new campaign from the Campaign menu.";
   const w = ops.well;
   const find = <K extends RecoveryPath["kind"]>(kind: K) => paths.find((p): p is Extract<RecoveryPath, { kind: K }> => p.kind === kind);
@@ -54,15 +58,23 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   }
   if (ops.production.producers.length) return "The oil sells at each month's end. The rig is free: drill an offset on the structure, lease more of the ground around it, or look elsewhere.";
 
+  // Someone is out for the company: nothing comes of it until time runs.
+  const task = knowledge.task;
+  if (task) return task.kind === "walk"
+    ? `The party is out on the ${surveyName(task.surveyId)} survey. Carry on until they ride back.`
+    : "The company's errand is under way. Carry on until the answer comes back.";
+
   // Before the first well: how to find a place to drill.
   if (!w && ops.past.length === 0 && (find("drill") || find("leaseAndDrill"))) {
     const k = knowledge.evidence;
-    if (!k.some((e) => e.kind === "walked")) return "Tap a survey near a hill and walk the ground. Look for gas bubbling, sour springs, a rise in the prairie.";
-    if (!k.some((e) => e.kind === "surfaceSign" && e.sign !== "mound")) return "Walk more surveys. Gas and sour springs cluster where oil lies beneath.";
-    return "Signs found. Lease the most promising survey and stake a well there, on the flank of the rise rather than its crown.";
+    const leased = find("drill");
+    if (leased) return `Stake a well on the ${surveyName(leased.surveyId)} lease. Put it on the flank of the rise rather than its crown.`;
+    if (!k.some((e) => e.kind === "walked")) return "Tap the land by a ringed hill. Walk the ground there and look for gas bubbling, sour springs, a rise in the prairie.";
+    if (!k.some((e) => e.kind === "surfaceSign" && e.sign !== "mound")) return "Walk more land by the ringed hills. Gas and sour springs cluster where oil lies beneath.";
+    return "Lease a ringed survey, where the party saw signs. Then stake a well there, on the flank of the rise rather than its crown.";
   }
 
-  const lead = w?.status === "dry" ? "A dry hole still teaches you the ground. " : w?.status === "gusher" ? "Gas has no buyer in 1890. " : "";
+  const lead = !withLead ? "" : w?.status === "dry" ? "A dry hole still teaches you the ground. " : w?.status === "gusher" ? "Gas has no buyer in 1890. " : "";
   const drill = find("drill"), lease = find("leaseAndDrill"), contract = find("contract"), rig = find("buyRig"), pull = find("pull");
   if (pull && !drill) return `${lead}Pull the casing from the ${w?.name ?? "old hole"} first: ${Math.round(pull.costCents / (ops.dayRate * 100))} days of rig time, about ${usd(pull.valueCents)} back${borrowing(pull.borrowCents)}.`;
   if (drill) return `${lead}Choose a better spot on the ${surveyName(drill.surveyId)} lease and drill again${borrowing(drill.borrowCents)}.`;
@@ -73,3 +85,12 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   if (rig) return `${lead}Buy a used rig ($${USED_RIG_PRICE}) in the books to work again${borrowing(rig.borrowCents)}.`;
   return `${lead}Wait for the month's end.`;
 }
+
+/** The first sentence of a line of advice, for the map's card. A survey's initial ("the N. Bell lease") does not end one. */
+export function firstSentence(t: string): string {
+  const i = t.search(/(?<!(?:^|\s)[A-Z])[.:]\s/);
+  return i > 0 && i < t.length - 2 ? t.slice(0, i + 1) : t;
+}
+
+/** A survey's initials kept with its name ("G. Ostrander"), so a line never breaks between them. */
+export const keepInitials = (t: string) => t.replace(/(?<=(?:^|\s)[A-Z]\.) /g, "\u00a0");
