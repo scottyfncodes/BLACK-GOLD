@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CAMPAIGN_START, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, gameEngine, IDLE_WARN_TICKS, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, TICK_MINUTES, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, gameEngine, IDLE_WARN_TICKS, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, TICK_MINUTES, toCalendar, type WorldState } from "../../src/sim";
 import { canonicalJson } from "../../src/sim/core/hash";
+import { isRestDay } from "../../src/sim/drilling/pace";
 import { balance, post } from "../../src/sim/company/ledger";
 import { noRunningSand } from "../helpers/ground";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
@@ -48,25 +49,33 @@ function drain(w: WorldState, leaveCents = 0): void {
 describe("the idle rig", () => {
   it("review scenario: Skip twice after the derrick is up no longer abandons the well at 2 ft", () => {
     const w = rigged();
-    const cash = ops(w).cash;
+    const cash = ops(w).cash, start = w.time;
     for (let k = 1; k <= 2; k++) {
       const t0 = w.time;
       const r = gameEngine.advance(w, w.time + 40 * MINUTES_PER_DAY, { stopOnInterrupt: true });
       expect(r.interrupted).toBe(true);
       expect(reports(r, "idle")).toHaveLength(1);
-      // Three idle hours (the first Skip also lets the bit settle the few inches the line allows).
-      expect(w.time - t0).toBeLessThanOrEqual((IDLE_WARN_TICKS + 4) * TICK_MINUTES);
+      // Stopped at three idle hours, no more.
+      expect((reports(r, "idle")[0]!.data as { message: string }).message).toContain(`(${3 * k} h)`);
+      // The second Skip is those three hours alone. (The first also lets the bit settle the inches the
+      // line allows: at the step 5.2 rate on bottom that is about three hours more, so it is not bounded here.)
+      if (k === 2) expect(w.time - t0).toBeLessThanOrEqual((IDLE_WARN_TICKS + 4) * TICK_MINUTES);
       expect(ops(w).well!.status).toBe("drilling");
     }
-    // Two Skips cost about six hours of rig time (75 ticks, $3.13), not the campaign.
-    expect(cash - ops(w).cash).toBeLessThan(3.25);
+    // Two Skips cost their hours of rig time ($12 a day), not the campaign: under half a day.
+    expect(w.time - start).toBeLessThan(MINUTES_PER_DAY / 2);
+    expect(cash - ops(w).cash).toBeLessThanOrEqual(((w.time - start) / MINUTES_PER_DAY) * 12 + 0.01);
   });
 
   it("review scenario: at fast speed with nobody on the line, the clock is stopped every three idle hours", () => {
     const w = rigged();
     // The runtime pauses on these interrupts; without pausing, 38 days would bring a warning every three hours.
+    const t0 = w.time;
     const r = gameEngine.advance(w, w.time + 38 * MINUTES_PER_DAY);
-    expect(reports(r, "idle").length).toBeGreaterThanOrEqual(38 * 8 - 1);
+    // Step 5.2: on Sunday the crew rests and the rig stands (nothing to answer), so no warnings then.
+    let working = 0;
+    for (let t = t0; t < t0 + 38 * MINUTES_PER_DAY; t += TICK_MINUTES) if (!isRestDay(toCalendar(t).weekday)) working++;
+    expect(reports(r, "idle").length).toBeGreaterThanOrEqual(Math.floor(working / IDLE_WARN_TICKS) - 2);
     expect(reports(r, "idle")[0]!.data).toMatchObject({ message: expect.stringMatching(/Nobody is working the line.*let the driller work/) });
   });
 

@@ -70,7 +70,9 @@ describe("what the UI can read of production (M8a)", () => {
     for (const p of operationsOf(w).production.producers) {
       // M10a adds the well's own month account: what it could flow open, what was held back, what hauling cost.
       // Still the company's own barrels only: no tank, no reserve, no neighbour.
-      expect(Object.keys(p).sort()).toEqual(["cumBbl", "firstDayBbl", "lastDayBbl", "lastMadeBbl", "lastMonth", "lastPotentialBbl", "lastRateCents", "monthBbl", "monthChokedBbl", "monthHaulCents", "monthPotentialBbl", "monthShortBbl", "months", "name", "since", "surveyId", "waterCut", "wellId", "x", "y"]);
+      // M10b adds what the well ran to a purchaser's line, once one is laid (at step 5.2's pace, within this window): its own barrels too.
+      const line = ["monthLineBbl", "monthLineCents", "monthSedimentBbl"];
+      expect(Object.keys(p).filter((k) => !line.includes(k)).sort()).toEqual(["cumBbl", "firstDayBbl", "lastDayBbl", "lastMadeBbl", "lastMonth", "lastPotentialBbl", "lastRateCents", "monthBbl", "monthChokedBbl", "monthHaulCents", "monthPotentialBbl", "monthShortBbl", "months", "name", "since", "surveyId", "waterCut", "wellId", "x", "y"]);
     }
     expect(Object.keys(operationsOf(w).production)).toEqual(["producers"]);
   });

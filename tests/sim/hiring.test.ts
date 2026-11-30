@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createEngine, GAME_SYSTEMS, MINUTES_PER_DAY, toCalendar, operationsOf, recoveryPaths, positionOf, type Command, type WorldState } from "../../src/sim";
+import { idleRigWorld as idleRigFixture } from "../fixtures/strike";
+import { createEngine, GAME_SYSTEMS, MINUTES_PER_DAY, toCalendar, operationsOf, recoveryPaths, positionOf, type WorldState } from "../../src/sim";
 import { CONTRACT, depositLimits, MIN_DEPOSIT_CENTS, paceFtPerDay, termsForFt } from "../../src/sim/commercial/contracts";
 import { balance, post, dollarsToCents } from "../../src/sim/company/ledger";
 import { v13ToV14 } from "../../src/sim/migrations";
@@ -20,21 +21,8 @@ const cmd = (w: WorldState, type: string, payload: unknown = null) => engine.adv
 const rejected = (r: ReturnType<typeof cmd>) => r.events.find((e) => e.type === "command.rejected")?.data as { reason?: string } | undefined;
 const OFFSET = { x: 19.6791, y: 11.4509 };
 
-/** The field golden's strike (tests/determinism/field.test.ts), run on until a contractor's rig stands idle and the company's own well is done. */
-function idleRigWorld(): WorldState {
-  const STRIKE = { surveyId: "A-121-7-5", x: 19.5791, y: 11.4509 };
-  const script: Command[] = ([[1, "crew.orders", { authority: "judgement", budgetCents: 100_000 }], [1, "lease.take", { surveyId: STRIKE.surveyId, offer: "asking" }], [1, "rig.spud", { x: STRIKE.x, y: STRIKE.y }], [5, "rig.auto", { on: true }], [10, "bank.borrow", { cents: 30_000 }],
-    ...Array.from({ length: 40 }, (_, i) => [6 + i * 4, "rig.fish", null] as const), ...Array.from({ length: 20 }, (_, i) => [30 + i * 6, "prod.cap", null] as const)] as const)
-    .map(([d, type, payload]) => ({ t: d * DAY + 7 * 60, actor: "player", type, payload: payload as Command["payload"] })).sort((a, b) => a.t - b.t);
-  const w = engine.createWorld("0000000000b10005", 0);
-  for (let d = 1; d <= 900; d++) {
-    engine.advance(w, d * DAY, { commands: script.filter((c) => c.t > (d - 1) * DAY && c.t <= d * DAY) });
-    const o = raw(w);
-    const idle = (o.rush.contractors ?? []).some((c) => !c.left && c.wellId === null);
-    if (d > 150 && idle && o.well?.status !== "drilling" && o.well?.status !== "rigging" && o.well?.status !== "stuck") return w;
-  }
-  throw new Error("no idle rig");
-}
+/** The field golden's strike, run on until a contractor's rig stands idle and the company's own well is done (tests/fixtures/strike.ts). */
+const idleRigWorld = (ready?: (w: WorldState) => boolean) => idleRigFixture(engine, ready);
 const idleContractor = (w: WorldState) => (raw(w).rush.contractors ?? []).find((c) => !c.left && c.wellId === null)!;
 /** Run until the company's current well is done. */
 function untilDone(w: WorldState, days = 400): void {
@@ -58,6 +46,7 @@ describe("hiring a contractor's rig", () => {
     const books0 = structuredClone(raw(w).commercial!.books![rig.id]!);
     const cash0 = balance(raw(w).ledger, "cash");
     const deposit = 70_000;
+    const t0 = w.time;
     expect(rejected(cmd(w, "hire.engage", { ...OFFSET, contractorId: rig.id, depositCents: deposit }))).toBeUndefined();
     const well = raw(w).well!;
     expect(well.hired?.contractor).toBe(rig.id);
@@ -80,7 +69,10 @@ describe("hiring a contractor's rig", () => {
     expect(b.jobs).toBe(books0.jobs + 1);
     // The company's cash moved by its derrick, the bill, and whatever it bought for the hole itself (pipe, capping).
     const pipe = o.ledger.entries.filter((e) => e.ref?.wellId === done.id && !e.memo.startsWith("Settled") && !e.memo.startsWith("Set aside") && !e.memo.startsWith("Derrick")).reduce((a, e) => a + (e.lines.find((l) => l.account === "cash")?.cents ?? 0), 0);
-    expect(balance(o.ledger, "cash") - cash0).toBe(-dollarsToCents(350) - owed + pipe);
+    // (Step 5.2: at the calibrated pace the hole spans month-ends, so the strike well's oil and the bank's
+    // interest move cash meanwhile; those entries are not this hole's and are left out, exactly.)
+    const elsewhere = o.ledger.entries.filter((e) => e.t >= t0 && e.ref?.wellId !== done.id).reduce((a, e) => a + (e.lines.find((l) => l.account === "cash")?.cents ?? 0), 0);
+    expect(balance(o.ledger, "cash") - cash0 - elsewhere).toBe(-dollarsToCents(350) - owed + pipe);
     // Beaumont keeps the driller's record; the contractor keeps its note of the hole; the rig is free.
     expect(o.rush.drillerRecords![rig.driller!.id]!.wells).toBeGreaterThan(0);
     expect(o.commercial!.notes![rig.id]!.some((n) => n.for === "the company")).toBe(true);
@@ -93,7 +85,8 @@ describe("hiring a contractor's rig", () => {
     const w = idleRigWorld();
     const rig = idleContractor(w);
     const b0 = structuredClone(raw(w).commercial!.books![rig.id]!);
-    cmd(w, "hire.engage", { ...OFFSET, contractorId: rig.id, depositCents: 70_000 });
+    // Step 5.2: at the calibrated pace the first offset is drilled to the deposit's depth; this one, east of it, is not.
+    cmd(w, "hire.engage", { x: 19.7291, y: 11.4509, contractorId: rig.id, depositCents: 70_000 });
     expect(raw(w).well!.hired!.form).toBe("footage");
     untilDone(w);
     const done = raw(w).well!;
@@ -209,8 +202,8 @@ describe("schema 14 migration", () => {
 
 describe("foreclosure (step 5's fix to a step 4 behaviour)", () => {
   it("the bank seizes the company's own rig, not the contractor's: a hired hole drills on", () => {
-    const w = idleRigWorld();
     // Late in a month, with a rig still idle: the month's end comes while the hired hole is drilling.
+    const w = idleRigWorld((x) => toCalendar(x.time).day >= 26);
     for (let d = 0; d < 400 && !(toCalendar(w.time).day >= 26 && (raw(w).rush.contractors ?? []).some((c) => !c.left && c.wellId === null)); d++) engine.advance(w, w.time + DAY);
     const rig = idleContractor(w);
     expect(rejected(cmd(w, "hire.engage", { ...OFFSET, contractorId: rig.id, depositCents: 70_000 }))).toBeUndefined();

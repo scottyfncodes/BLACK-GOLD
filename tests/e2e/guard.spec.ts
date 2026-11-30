@@ -8,6 +8,7 @@ import { SURVEYS, centroid } from "../../src/content/geography/surveys";
 type Snap = {
   speed: string;
   status: string;
+  time: number;
   print: { hills: { x: number; y: number }[] };
   ops: { cash: number; debt: number; well: { status: string; depthFt: number; auto: boolean; outcome?: string } | null; contract: unknown; outcome: { ended: string | null; firstOilAt: number | null } };
 };
@@ -108,12 +109,17 @@ test("review scenario: at 16× in the rig with nobody on the line, the clock sto
   const rig = page.getByRole("dialog", { name: /The rig/ });
   await rig.getByRole("radio", { name: "16×" }).click();
   await expect.poll(async () => (await snap(page)).ops.well!.status, { timeout: 20_000 }).toBe("drilling");
-  const cash = (await snap(page)).ops.cash;
+  const s0 = await snap(page);
+  const cash = s0.ops.cash, time = s0.time;
   await rig.getByRole("radio", { name: "16×" }).click();
-  // Three idle game hours later, the clock stops itself.
+  // Three idle game hours later, the clock stops itself (after the bit settles the inches the line allows:
+  // at the step 5.2 rate on bottom, about three hours more). It costs those hours of rig time ($12 a day), no more.
   await expect.poll(async () => (await snap(page)).speed, { timeout: 20_000 }).toBe("paused");
   await expect(page.getByTestId("rig-status")).toContainText("Nobody is working the line");
-  expect(cash - (await snap(page)).ops.cash).toBeLessThan(2);
+  const after = await snap(page);
+  expect(after.time - time).toBeLessThan(12 * 60);
+  // (To the tick: the clock is read between five-minute ticks.)
+  expect(cash - after.ops.cash).toBeLessThanOrEqual(((after.time - time + 5) / (24 * 60)) * 12 + 0.01);
   // One tap hands it to the driller.
   await page.getByTestId("driller").click();
   await rig.getByRole("radio", { name: "16×" }).click();

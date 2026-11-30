@@ -42,6 +42,7 @@ import { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, 
 import { seatSeals } from "../hidden/casing";
 import { activeHole, beginHole, clientHole, companyHoles, holesBegun, latestHole, pulling, rigJob, workedHole } from "../company/rigs";
 import { principalOf } from "../rush/principals";
+import { BREAKDOWN, breakdownOf, CUTTINGS_PER_FT, isRestDay, ROP_SCALE } from "../drilling/pace";
 import { collapseSeverity, openRunning, runningAt } from "../hidden/quicksand";
 import { SURVEYS as ALL_SURVEYS } from "../../content/geography/surveys";
 
@@ -105,6 +106,8 @@ function opMinutes(op: Operation, depthFt: number): number {
     case "drive": return 240 + trip * 25;
     case "swage": return DRIVE.swageDays * MINUTES_PER_DAY;
     case "rigup": return RIGUP_DAYS * MINUTES_PER_DAY;
+    // Step 5.2: a repair's length is drawn when the rig breaks down (drilling/pace.ts).
+    case "repair": return 0;
   }
 }
 
@@ -796,13 +799,13 @@ function drill(ctx: Ctx, w: Well): void {
   const slack = w.reachFt - w.depthFt;
   w.contact = contactFor(slack);
   if (w.auto) recordOf(S(ctx), w).ticks++;
-  const rop = (ROP[here.lithology] * (0.25 + 0.75 * w.sharp) * w.contact) / (1 + w.fillFt / 5);
+  const rop = (ROP[here.lithology] * ROP_SCALE * (0.25 + 0.75 * w.sharp) * w.contact) / (1 + w.fillFt / 5);
   // The bit cannot cut below where the line lets it fall.
   const cut = Math.max(0, Math.min(rop * H, w.reachFt + 0.6 - w.depthFt));
   w.rop = cut / H;
   w.depthFt += cut;
   if (w.auto) recordOf(S(ctx), w).feet += cut;
-  w.fillFt += cut * 0.12;
+  w.fillFt += cut * CUTTINGS_PER_FT;
   w.sharp = Math.max(0, w.sharp - cut * WEAR[here.lithology]);
   if ((here.lithology === "sand" || here.lithology === "gravel") && w.depthFt > w.casedFt) w.openSandFt += cut;
   // The crew sees water rise in the hole wherever it is drilled through a water sand.
@@ -845,6 +848,9 @@ function complete(ctx: Ctx, w: Well, op: Operation): void {
       report(ctx, "rigged", w.auto ? `The derrick is up over the ${w.name}. The driller is making hole.` : `The derrick is up over the ${w.name}. Take the controls, or let the driller work.`, true);
       return;
     case "bail": return bail(ctx, w);
+    case "repair":
+      report(ctx, "repaired", "The rig is running again.", false);
+      return;
     case "dress":
       w.sharp = 1;
       w.reachFt = w.depthFt + 1;
@@ -1391,7 +1397,8 @@ function spudRival(ctx: Ctx, v: WaitingVenture, rig: Contractor): void {
   const capitalCents = kept ?? ventureCapitalCents(ctx.random("rush:purse"));
   const books = booksOf(st, rig);
   const form = termsFor(books.cashCents, capitalCents, books);
-  const out = resolveRival(ctx.seed, v.x, v.y, affordableFt(capitalCents, form), ctx.random("rush:luck"), ctx.random("rush:lost"));
+  const maxDays = form === "day" ? Math.floor(Math.max(0, capitalCents - CONTRACT.derrickCents) / CONTRACT.dayRateCents) : null;
+  const out = resolveRival(ctx.seed, v.x, v.y, affordableFt(capitalCents, form), ctx.random("rush:luck"), ctx.random("rush:lost"), ctx.random("rush:pace"), maxDays);
   (commercialOf(st).contracts ??= {})[id] = { contractor: rig.id, form, capitalCents: capitalCents - CONTRACT.derrickCents, startedAt: now };
   // When it will finish is hidden (it follows from the ground): only the scheduled event holds it.
   const well: RivalWell = { id, name: `${v.operator}'s No. ${n}`, operator: v.operator, surveyId: v.surveyId, x: v.x, y: v.y, spudAt: now, knownAt: null, status: "drilling", depthFt: null };
@@ -2070,10 +2077,22 @@ export const rig: System<Json> = {
         if (w.client && clientRunOut(ctx, w)) return;
       }
       const before = w.depthFt;
-      if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy) doAgreed(ctx, w); }
-      else if (!w.busy && w.status === "drilling") (w.drive ? driveTick : drill)(ctx, w);
-      guard(ctx, w, before);
-      consult(ctx, w);
+      // Step 5.2: Sunday, the crew rests: work in hand is finished, nothing new is begun (drilling/pace.ts).
+      const sunday = isRestDay(toCalendar(ctx.now).weekday);
+      if (w.busy && ctx.now >= w.busy.until) { complete(ctx, w, w.busy.op); if (st.crew.agreed && !w.busy && !sunday) doAgreed(ctx, w); }
+      else if (!w.busy && w.status === "drilling" && !sunday) {
+        // Step 5.2: rig, engine and boiler break down now and then while the rig works.
+        if (ctx.random("rig:breakdown") < BREAKDOWN.perWorkingDay / (MINUTES_PER_DAY / TICK_MINUTES)) {
+          const b = breakdownOf(ctx.random("rig:breakdown:what"), ctx.random("rig:breakdown:hours"));
+          w.busy = { op: "repair", until: ctx.now + b.minutes, what: b.what };
+          w.feeding = false;
+          report(ctx, "breakdown", `${b.what}: the rig is down about ${Math.round(b.minutes / 60)} hours.`, false);
+        } else (w.drive ? driveTick : drill)(ctx, w);
+      }
+      if (!sunday) {
+        guard(ctx, w, before);
+        consult(ctx, w);
+      }
       // complete() and drill() may have ended the well; re-read its status.
       const status = w.status as Well["status"];
       if (status !== "gusher" && status !== "dry") ctx.schedule(ctx.now + TICK_MINUTES, "rig.tick");

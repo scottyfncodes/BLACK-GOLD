@@ -38,21 +38,21 @@
  */
 import { it } from "vitest";
 import { appendFileSync } from "node:fs";
-import { activeLease, gameEngine, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, type WorldState } from "../../src/sim";
+import { activeLease, gameEngine, toCalendar, operationsOf, printedMap, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
+import { post } from "../../src/sim/company/ledger";
 import { generateGeology, columnAt } from "../../src/sim/geology/truth/model";
 import { runningProfile, RUN_STEP_FT } from "../../src/sim/hidden/quicksand";
 
 const N = Number(process.env.WORLDS ?? 240);
 const SHARD = Number(process.env.SHARD ?? 0), SHARDS = Number(process.env.SHARDS ?? 1);
 const OUT = process.env.OUT;
-const FT = 3.2808, DAY = MINUTES_PER_DAY;
+const FT = 3.2808;
 const cmd = (w: WorldState, type: string, payload: unknown = null) => gameEngine.advance(w, w.time, { commands: [{ t: w.time, actor: "player", type, payload: payload as never }] });
 const rej = (r: ReturnType<typeof cmd>) => r.events.find((e) => e.type === "command.rejected");
 const ops = (w: WorldState) => operationsOf(w);
 const surveyAt = (x: number, y: number) => SURVEYS.find((s) => insidePoly(s.poly, x, y));
 const seedN = (i: number) => (0xa0000 + i * 7919).toString(16).padStart(16, "0");
-const pos = (w: WorldState) => positionOf(w.systems.operations as never, w.seed, w.time) as unknown as { cashCents: number; creditRoomCents: number; heldLeases: string[] };
 
 function lens(seed: string, x: number, y: number, toFt: number): number {
   const prof = runningProfile(seed as never, x, y);
@@ -75,36 +75,12 @@ function firstSite(seed: string): { x: number; y: number } | null {
   }
   return best;
 }
-function drillOut(w: WorldState, quitBelowFt: number): "oil" | "other" {
-  gameEngine.advance(w, w.time + 3 * DAY + 10);
-  cmd(w, "rig.auto", { on: true });
-  for (let k = 0; k < 2000; k++) {
-    const s = ops(w).well?.status;
-    if (s !== "rigging" && s !== "drilling" && s !== "stuck") break;
-    gameEngine.advance(w, w.time + DAY, { stopOnInterrupt: true });
-    const q = ops(w).crew.pending;
-    if (q) {
-      const stop = q.kind === "quit" || q.kind === "decide" || q.kind === "abandon";
-      const keep = stop && ops(w).well!.depthFt < quitBelowFt && q.kind !== "abandon";
-      cmd(w, keep ? "crew.decline" : "crew.accept", { id: q.id });
-    }
-    const now = ops(w).well!;
-    if (now.status === "stuck" && !ops(w).crew.pending && !now.busy && rej(cmd(w, "rig.fish"))) cmd(w, "rig.abandon");
-  }
-  const well = ops(w).well;
-  if (well?.status === "gusher" && well.outcome?.startsWith("OIL")) {
-    const room = pos(w).creditRoomCents;
-    if (pos(w).cashCents < 8_000 && room >= 5_000) cmd(w, "bank.borrow", { cents: 5_000 });
-    if (!rej(cmd(w, "prod.cap"))) return "oil";
-  }
-  return "other";
-}
 
 
 
 
 
-type WellS = { id: string; status: string; depthFt: number; spudAt: number; busy: { op: string } | null; outcome?: string; strings: unknown[]; fishCount: number };
+type WellS = { id: string; x: number; y: number; status: string; depthFt: number; spudAt: number; busy: { op: string } | null; outcome?: string; strings: unknown[]; fishCount: number };
 function probe(start: WorldState, site: { x: number; y: number }) {
   const w = structuredClone(start);
   const surveyId = surveyAt(site.x, site.y)!.id;
@@ -115,18 +91,21 @@ function probe(start: WorldState, site: { x: number; y: number }) {
     if (insidePoly(sv.poly, p.x, p.y)) spots.push(p);
   }
   const holes: Record<string, unknown>[] = [];
+  spots.unshift(site);
   for (let n = 0, spot = 0; n < 4 && spot < spots.length; n++) {
-    cmd(w, "bank.borrow", { cents: 50_000 });
     if (!activeLease(ops(w).leases, surveyId, w.time)) cmd(w, "lease.take", { surveyId, offer: "asking" });
     let ok = false;
     for (; spot < spots.length && !ok; spot++) ok = !rej(cmd(w, "rig.spud", spots[spot]!));
     if (!ok) break;
     cmd(w, "rig.auto", { on: true });
     const t: Record<string, number> = {};
+    let lastStatus = "rigging";
     for (let h = 0; h < 24 * 400; h++) {
       const x = ops(w).well as unknown as WellS;
       if (x.status === "gusher" || x.status === "dry") break;
-      const k = x.status === "stuck" ? (x.busy ? `stuck:${x.busy.op}` : "stuck:waiting") : x.busy ? x.busy.op : x.status === "rigging" ? "rigging" : "bit";
+      lastStatus = x.status;
+      const sunday = toCalendar(w.time).weekday === 0;
+      const k = x.status === "stuck" ? (x.busy ? `stuck:${x.busy.op}` : sunday ? "sunday" : "stuck:waiting") : x.busy ? x.busy.op : x.status === "rigging" ? "rigging" : sunday ? "sunday" : "bit";
       t[k] = (t[k] ?? 0) + 1;
       const end = w.time + 60;
       for (let i = 0; i < 20 && w.time < end; i++) {
@@ -137,7 +116,7 @@ function probe(start: WorldState, site: { x: number; y: number }) {
     }
     const x = ops(w).well as unknown as WellS;
     const hours = Object.values(t).reduce((a, b) => a + b, 0);
-    holes.push({ depthFt: Math.round(x.depthFt), end: x.status, outcome: (x.outcome ?? "").slice(0, 40), hours, t, strings: x.strings.length, fish: x.fishCount });
+    holes.push({ depthFt: Math.round(x.depthFt), lens: lens(w.seed, x.x, x.y, x.depthFt), lens1500: lens(w.seed, x.x, x.y, 1500), lost: x.status === "dry" && lastStatus === "stuck", end: x.status, outcome: (x.outcome ?? "").slice(0, 40), hours, t, strings: x.strings.length, fish: x.fishCount });
     if (x.status === "gusher" && x.outcome?.startsWith("OIL")) cmd(w, "prod.cap");
   }
   return holes;
@@ -150,9 +129,11 @@ it("pace probe", () => {
     const site = firstSite(seed);
     if (!site) continue;
     const w = gameEngine.createWorld(seed as never, 0);
+    // Analysis only: money enough that pace is measured apart from finances (the holes are the same holes).
+    const ledger = (w.systems.operations as unknown as { ledger: Parameters<typeof post>[0] }).ledger;
+    post(ledger, w.time, "opening", "ANALYSIS ONLY: capital so pace is measured apart from money", [{ account: "cash", cents: 5_000_000 }, { account: "equity", cents: -5_000_000 }]);
     cmd(w, "crew.orders", { authority: "judgement", budgetCents: 100_000 });
     cmd(w, "lease.take", { surveyId: surveyAt(site.x, site.y)!.id, offer: "asking" });
-    if (rej(cmd(w, "rig.spud", site)) || drillOut(w, 2500) !== "oil") continue;
     if (OUT) appendFileSync(OUT, JSON.stringify({ seed, holes: probe(w, site) }) + "\n");
   }
 });

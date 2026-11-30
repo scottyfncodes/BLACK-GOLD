@@ -5,6 +5,8 @@ import { drawScene, SceneState } from "../render/rig/scene";
 import { CasingSheet } from "./Casing";
 import { AdviceCard } from "./Crew";
 import { RigAudio } from "./rigAudio";
+import { toCalendar } from "../sim";
+import { isRestDay } from "../sim/drilling/pace";
 import { rigWell } from "./rigWell";
 import { accountFor, HoleAccount } from "./Ground";
 
@@ -15,7 +17,7 @@ interface Props {
 }
 
 const STROKES_PER_SECOND = 0.85;
-const OPS: Record<string, string> = { rigup: "Raising the derrick", bail: "Bailing the hole", dress: "Dressing the bit at the forge", case: "Running casing", fish: "Fishing for the tools", drive: "Letting the drive pipe down", swage: "Swaging the crushed pipe" };
+const OPS: Record<string, string> = { rigup: "Raising the derrick", bail: "Bailing the hole", dress: "Dressing the bit at the forge", case: "Running casing", fish: "Fishing for the tools", drive: "Letting the drive pipe down", swage: "Swaging the crushed pipe", repair: "Repairing" };
 
 /** Feet the shoe made in about the last two hours, and the best two hours it has made. */
 function going(d: DriveJob): { lately: number; peak: number } {
@@ -155,7 +157,9 @@ export function RigView({ runtime, snap, onClose }: Props) {
   const nextPipe = well.strings.length < MAX_STRINGS ? PIPE[well.strings.length]! : null;
   const caseCost = nextPipe ? Math.ceil(stringCostCents(well.strings.length, Math.round(well.depthFt)) / 100) : 0;
   const canCase = !!nextPipe && well.depthFt - well.casedFt >= MIN_STRING_FT;
-  const busy = well.busy ? OPS[well.busy.op] : null;
+  // Step 5.2: a repair says what broke; on Sunday the crew rests.
+  const busy = well.busy ? (well.busy.op === "repair" && well.busy.what ? `${well.busy.what}; repairing` : OPS[well.busy.op] ?? null) : null;
+  const sunday = isRestDay(toCalendar(snap.time).weekday) && !well.busy && (well.status === "drilling" || well.status === "stuck");
   const speeds: [Speed, string][] = [["paused", "Pause"], ["1x", "1×"], ["4x", "4×"], ["16x", "16×"]];
   // Nobody on the line for an hour or more: say so, plainly and in red.
   const idle = well.status === "drilling" && !well.auto && !well.busy && well.idleTicks >= 12;
@@ -194,7 +198,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
         <button type="button" class="rig-back" onClick={onClose}>← Map</button>
         <div class="rig-title">
           <h2>{well.name}</h2>
-          <p data-testid="rig-status" class={idle ? "red" : ""}>{done ? well.outcome : advice ? `${man.name} has a recommendation.` : collapse && !busy ? `The ${PIPE[well.strings[well.strings.length - 1]?.size ?? 0]!.name} has collapsed at about ${collapse.atFt} ft.` : drive && !busy ? (drive.refused && !drive.pounding ? "The pipe has about stopped. Set it here, or drive on." : `The maul is on the ${PIPE[drive.size]!.name} drive pipe.`) : busy ? `${busy}…${well.status === "rigging" && well.auto ? " The driller will start when it is up." : ""}` : well.status === "stuck" ? (byFoot ? `The tools are stuck. ${man.name} decides what is done: by the foot, it is the contractor's hole to save or lose.` : "The tools are stuck.") : hired ? `${man.name} is running ${hiredFrom?.name ?? "the contractor"}'s tools, ${terms}.` : job && well.auto ? `${man.name} is making hole for ${job.operator}, ${jobTerms}.` : well.auto ? "The driller is running the tools." : idle ? `Nobody is working the line. Rig time runs on at $${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate} a day.` : "Hold Feed to let out line and keep the needle in the band, or let the driller work."}</p>
+          <p data-testid="rig-status" class={idle ? "red" : ""}>{done ? well.outcome : sunday ? "Sunday: the crew rests. Work begins again at midnight." : advice ? `${man.name} has a recommendation.` : collapse && !busy ? `The ${PIPE[well.strings[well.strings.length - 1]?.size ?? 0]!.name} has collapsed at about ${collapse.atFt} ft.` : drive && !busy ? (drive.refused && !drive.pounding ? "The pipe has about stopped. Set it here, or drive on." : `The maul is on the ${PIPE[drive.size]!.name} drive pipe.`) : busy ? `${busy}…${well.status === "rigging" && well.auto ? " The driller will start when it is up." : ""}` : well.status === "stuck" ? (byFoot ? `The tools are stuck. ${man.name} decides what is done: by the foot, it is the contractor's hole to save or lose.` : "The tools are stuck.") : hired ? `${man.name} is running ${hiredFrom?.name ?? "the contractor"}'s tools, ${terms}.` : job && well.auto ? `${man.name} is making hole for ${job.operator}, ${jobTerms}.` : well.auto ? "The driller is running the tools." : idle ? `Nobody is working the line. Rig time runs on at $${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate} a day.` : "Hold Feed to let out line and keep the needle in the band, or let the driller work."}</p>
         </div>
         <button type="button" class="rig-back" aria-pressed={muted} onClick={() => { setMuted(!muted); audio.current.setMuted(!muted); }}>{muted ? "Sound off" : "Sound on"}</button>
       </header>
@@ -301,7 +305,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
                 class="feed"
                 data-testid="feed"
                 aria-pressed={well.feeding}
-                disabled={!!busy || well.auto || well.status !== "drilling"}
+                disabled={!!busy || sunday || well.auto || well.status !== "drilling"}
                 onPointerDown={(e) => {
                   // Keep the press even if the finger slides off; capture is best-effort.
                   try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* not capturable */ }

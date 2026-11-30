@@ -21,7 +21,7 @@ import type { CommercialState } from "./commercial";
 import { CONTRACT, DEPOSIT_PRESETS_CENTS, depositLimits, MIN_DEPOSIT_CENTS, termsForFt } from "./commercial/contracts";
 
 export type WellStatus = "rigging" | "drilling" | "stuck" | "gusher" | "dry";
-export type Operation = "rigup" | "bail" | "dress" | "case" | "fish" | "drive" | "swage";
+export type Operation = "rigup" | "bail" | "dress" | "case" | "fish" | "drive" | "swage" | "repair";
 
 export interface Well {
   id: string;
@@ -89,7 +89,8 @@ export interface Well {
   feeding: boolean;
   auto: boolean;
   /** An operation in progress, and when it ends. */
-  busy: { op: Operation; until: GameTime } | null;
+  /** What the crew is doing, until when (step 5.2: a repair names what broke). */
+  busy: { op: Operation; until: GameTime; what?: string } | null;
   lastBailFt: number;
   /** Penetration last tick (ft/hour) and how squarely the bit struck (0–1): the driller's "feel". */
   rop: number;
