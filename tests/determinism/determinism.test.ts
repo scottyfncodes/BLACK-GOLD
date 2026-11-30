@@ -67,7 +67,7 @@ describe("determinism", () => {
     // Re-pinned for the first-hour stabilization (words and the `unheeded` count only; play identical, by strip-probe).
     // CANDIDATE (step 5.2, for review; the control is "065856a2f9a063"): a version 2 campaign is drilled under the
     // same calibrated practice as any other (slower, Sundays, breakdowns), so it no longer plays as before.
-    expect(hashState(w)).toBe("1a18dce9cc913b");
+    expect(hashState(w)).toBe("0538463288d307");
   });
 
   it("is reproducible run to run", () => {
@@ -152,4 +152,5 @@ describe("performance", () => {
 // no work on Sundays, breakdowns), and other operators' holes are resolved from the same model
 // (docs/investigations/step5.2-validation.md). Moved again from "131394aa125992" by the review's fix: a rig
 // nobody works no longer breaks down.
-const GOLDEN_TEN_YEAR_HASH = "14d8cceb6dc90b";
+// Then from "17fe6b3417f2f7" by step 5.2 P0 (approved): the $2,500 opening purse and sticking by the foot drilled.
+const GOLDEN_TEN_YEAR_HASH = "17fe6b3417f2f7";

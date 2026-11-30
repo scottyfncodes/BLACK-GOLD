@@ -89,7 +89,7 @@ test("review scenario: leaving the rig after the derrick is up hands it to the d
   for (let k = 0; k < 2; k++) {
     const advice = page.getByTestId("advice-sheet");
     if (await advice.isVisible()) await advice.getByTestId("advice-no").click();
-    await page.getByRole("radio", { name: "Skip" }).click();
+    await page.getByRole("radio", { name: "Carry on" }).click();
     await expect.poll(async () => (await snap(page)).speed, { timeout: 15_000 }).toBe("paused");
   }
   const s = await snap(page);
@@ -179,7 +179,7 @@ test("borrowing to the limit and losing it ends the campaign plainly, and a new 
   await expect(over).toContainText("spent");
   await over.getByTestId("new-campaign").click();
   await expect(over).toBeHidden();
-  await expect(page.getByTestId("cash")).toHaveText("$1,500");
+  await expect(page.getByTestId("cash")).toHaveText("$2,500");
   await expect(page.getByTestId("goal-head")).toHaveText("Bring in a well before the money runs out.");
 });
 

@@ -2,27 +2,15 @@ import { MINUTES_PER_DAY, type Command, type WorldState } from "../../src/sim";
 import type { Engine } from "../../src/sim/core/engine";
 import type { OperationsState } from "../../src/sim/operations";
 import { CONTRACT, depositLimits, termsForFt } from "../../src/sim/commercial/contracts";
-import { post } from "../../src/sim/company/ledger";
 
 /**
- * Step 5.2: the field golden's strike (seed 0000000000b10005, A-121-7-5, oil at 1,335 ft) at the
- * calibrated drilling pace takes about 55 days instead of about 20. The company of the script, with
- * every dollar the bank will lend ($300), comes in with $41 and cannot pay the $80 to cap its own
- * gusher, so the campaign ends there (measured and reported in docs/investigations/step5.2-validation.md;
- * no economic rule was changed for it). The tests built on this strike are about what comes after it
- * (the field, offsets, the Rush, contracting, hiring), so they give the company $200 more opening
- * capital. A TEST FIXTURE, not a game rule.
+ * The field golden's world (seed 0000000000b10005; A-121-7-5, oil at 1,335 ft). Step 5.2 first gave the
+ * company $200 more here, as a test fixture: at the calibrated pace the script's company came in with $41
+ * and could not cap its gusher. Step 5.2 P0's opening purse ($2,500) sees the strike through unaided
+ * (capped on day 55 with about $1,090 in hand), so the fixture capital is gone: this is the plain world.
  */
-export const STRIKE_FIXTURE_CAPITAL_CENTS = 20_000;
-
 export function strikeWorld(engine: Pick<Engine, "createWorld">, seed = "0000000000b10005"): WorldState {
-  const w = engine.createWorld(seed as never, 0);
-  const ledger = (w.systems.operations as unknown as { ledger: Parameters<typeof post>[0] }).ledger;
-  post(ledger, w.time, "opening", "Test fixture (step 5.2): capital to see the strike through", [
-    { account: "cash", cents: STRIKE_FIXTURE_CAPITAL_CENTS },
-    { account: "equity", cents: -STRIKE_FIXTURE_CAPITAL_CENTS },
-  ]);
-  return w;
+  return engine.createWorld(seed as never, 0);
 }
 
 const DAY = MINUTES_PER_DAY;

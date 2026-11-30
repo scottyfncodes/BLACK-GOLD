@@ -17,6 +17,7 @@ import { SURVEYS, insidePoly, type Survey } from "../../content/geography/survey
 import { generateGeology, rockAt, type Lithology, type RockAt } from "../geology/truth/model";
 import type { AccountEvidence, SampleEvidence } from "../knowledge/types";
 import { readSpot } from "../knowledge/reading";
+import { reckon, type Reckoning } from "../company/reckoning";
 import { accountOf, wellSpent } from "../company/account";
 import { accruedCents, COSTS, emptyOutcome, RIG_VALUE, STARTING_CASH, type ClientOffer, type ContractingBook, type HiredRig, type Operation, type OperationsState, type Well } from "../operations";
 import { cashCents, debtCents, dollarsToCents, emptyLedger, pay, post, receive } from "../company/ledger";
@@ -783,6 +784,11 @@ function finish(ctx: Ctx, w: Well, status: "gusher" | "dry", outcome: string): v
   review(ctx);
 }
 
+/** Sticking that comes with making hole, as hourly rates of the first rig (base; a hole choked with cuttings) ... */
+const STUCK_BASE = 0.0004, STUCK_CHOKED = 0.04;
+/** ... and the feet an hour on bottom those rates were set at (measured, step 5.1): they apply per foot drilled. */
+const STUCK_FT_PER_HOUR = 4.03;
+
 function drill(ctx: Ctx, w: Well): void {
   const here = rock(ctx, w, w.depthFt + 0.5);
   // The driller (if delegated) works the temper screw by his own feel and habits.
@@ -819,12 +825,19 @@ function drill(ctx: Ctx, w: Well): void {
   w.sandInFt = (w.sandInFt ?? 0) + ((loose / 60) * 0.7 + inflow) * H;
 
   // Stuck tools: slack line, heaving sand, a hole full of cuttings; running sand buries them.
-  const hazard = 0.0004 + 0.05 * Math.max(0, slack - SWEET_FT - 1) + 0.004 * (loose / 40) + (w.fillFt > 10 ? 0.04 : 0) + (inflow > 0 ? 0.008 * inflow + 0.004 * Math.max(0, w.fillFt - 10) : 0);
-  if (ctx.random("rig:stuck") < hazard * H) {
+  // Step 5.2 P0: the risk that comes with making hole (the tools working on bottom, a hole choked with
+  // cuttings) goes by the foot drilled, at the per-foot risk the engine had before the pace was
+  // calibrated (its hourly rates over 4.03 ft an hour on bottom); the risk that comes with time goes by
+  // the hour: too much slack line while it lasts, and open or running sand caving on the tools.
+  const perFoot = (STUCK_BASE + (w.fillFt > 10 ? STUCK_CHOKED : 0)) / STUCK_FT_PER_HOUR;
+  const perHour = 0.05 * Math.max(0, slack - SWEET_FT - 1) + 0.004 * (loose / 40) + (inflow > 0 ? 0.008 * inflow + 0.004 * Math.max(0, w.fillFt - 10) : 0);
+  if (ctx.random("rig:stuck") < perFoot * cut + perHour * H) {
     w.status = "stuck";
     w.feeding = false;
     recordOf(S(ctx), w).stuck++;
-    report(ctx, "stuck", `The tools are stuck at ${Math.round(w.depthFt)} ft${slack > SWEET_FT + 1 ? ": too much slack in the line" : loose > 40 ? ": the sand has caved in on them" : ""}.`, true);
+    // Step 5.2 P1: with the driller on the rig his counsel (or, on his own judgement, his fishing) follows at
+    // once and is the decision; the clock stops for that, not twice. By hand, it stops here.
+    report(ctx, "stuck", `The tools are stuck at ${Math.round(w.depthFt)} ft${slack > SWEET_FT + 1 ? ": too much slack in the line" : loose > 40 ? ": the sand has caved in on them" : ""}.`, !w.auto);
     return;
   }
   const atBit = rock(ctx, w, w.depthFt);
@@ -845,7 +858,8 @@ function complete(ctx: Ctx, w: Well, op: Operation): void {
   switch (op) {
     case "rigup":
       w.status = "drilling";
-      report(ctx, "rigged", w.auto ? `The derrick is up over the ${w.name}. The driller is making hole.` : `The derrick is up over the ${w.name}. Take the controls, or let the driller work.`, true);
+      // Step 5.2 P1: it stops the clock only when someone must take the controls (with the driller on, he starts).
+      report(ctx, "rigged", w.auto ? `The derrick is up over the ${w.name}. The driller is making hole.` : `The derrick is up over the ${w.name}. Take the controls, or let the driller work.`, !w.auto);
       return;
     case "bail": return bail(ctx, w);
     case "repair":
@@ -925,7 +939,8 @@ function complete(ctx: Ctx, w: Well, op: Operation): void {
         w.status = "drilling";
         w.reachFt = w.depthFt + 1;
         w.fillFt = Math.max(0, w.fillFt - 4);
-        report(ctx, "fished", "The jars broke them loose. The tools are free.", true);
+        // Step 5.2 P1: news, not a decision, when the driller has the rig (he drills on); a call to the controls otherwise.
+        report(ctx, "fished", "The jars broke them loose. The tools are free.", !w.auto);
       } else report(ctx, "fishfail", "The fishing job failed. The tools are still fast in the hole.", true);
       return;
   }
@@ -1050,6 +1065,44 @@ function foreclose(ctx: Ctx): void {
  * the line, or stuck tools left waiting) stops the clock every three hours, and the company is
  * warned once a well when only a few days of rig time are left.
  */
+/** Step 5.2 P1: the crew holds at the depth the company set. */
+const holding = (w: Well) => w.stopAtFt != null && w.depthFt >= w.stopAtFt && w.status === "drilling";
+
+/** Step 5.2 P1: the driller's reckoning for a hole of the company's own (not hired, not a venture's), from what the company knows. */
+export function reckoningFor(st: OperationsState, now: number): Reckoning | null {
+  const w = activeHole(st);
+  if (!w || w.hired || w.client || (w.status !== "drilling" && w.status !== "rigging" && w.status !== "stuck")) return null;
+  const rigging = w.status === "rigging";
+  const r = readSpot(st.notebook, w.x, w.y);
+  const size = w.strings.length;
+  return reckon({
+    depthFt: w.depthFt,
+    drillingDays: rigging ? 0 : Math.max(0, (now - w.spudAt) / MINUTES_PER_DAY - RIGUP_DAYS),
+    rigUpDaysLeft: rigging && w.busy ? Math.max(0, (w.busy.until - now) / MINUTES_PER_DAY) : 0,
+    stopAtFt: w.stopAtFt ?? null,
+    expect: r.expect ? { lo: r.expect.rockFt[0], hi: r.expect.rockFt[1] } : null,
+    dayCents: dayRateCents(st.crew),
+    cashCents: available(st),
+    creditCents: Math.max(0, creditLimitCents(st.bank, st.production, oilPriceCents(now)) - debtCents(st.ledger)),
+    pipe: { set: size, left: MAX_STRINGS - size, openSandFt: w.openSandFt, nextName: size < MAX_STRINGS ? PIPE[size]!.name : null, centsPerFt: (k: number) => (k < MAX_STRINGS ? stringCostCents(k, 1) : 0) },
+    fishing: { jobs: w.fishCount, centsEach: dollarsToCents(COSTS.fishing) },
+  });
+}
+
+/** Step 5.2 P1: said once when the money first reckons short of the target, and again only after it no longer does. */
+function reckonMoney(ctx: Ctx, w: Well): void {
+  if (ctx.now % 60 !== 0) return;
+  const st = S(ctx);
+  const r = reckoningFor(st, ctx.now);
+  if (!r || !r.target || w.status !== "drilling") return;
+  if (!r.short) { w.shortWarned = false; return; }
+  if (w.shortWarned) return;
+  w.shortWarned = true;
+  const ft = (n: number) => Math.round(n).toLocaleString("en-US");
+  const goal = r.target.kind === "set" ? `${ft(r.target.loFt)} ft, where you set the hole to stop` : `the rock looked for at ${ft(r.target.loFt)}–${ft(r.target.hiFt)} ft`;
+  report(ctx, "reckoning", `${drillerOf(ctx, w).name}: "At this pace, about ${Math.round(r.paceFtDay)} ft a day, ${goal} is ${Math.ceil(r.daysLo!)}${r.daysHi !== r.daysLo ? `–${Math.ceil(r.daysHi!)}` : ""} days off, about ${usd(r.costLoCents!)}${r.costHiCents !== r.costLoCents ? `–${usd(r.costHiCents!)}` : ""} more. The money in hand and the bank's room last about ${Math.floor(r.runwayDays)} days, some ${ft(r.runwayFt)} ft deeper. It runs short. Drill on and hope the reading is generous, set a depth to stop at, or plug it and keep the rest."`, true);
+}
+
 function guard(ctx: Ctx, w: Well, before: number): void {
   const st = S(ctx);
   const status = w.status as Well["status"];
@@ -1074,7 +1127,7 @@ function guard(ctx: Ctx, w: Well, before: number): void {
     }
     return;
   }
-  const idle = !w.busy && ((status === "drilling" && !w.auto && !w.feeding && w.depthFt - before < 1e-9) || status === "stuck");
+  const idle = !w.busy && ((status === "drilling" && ((!w.auto && !w.feeding) || holding(w)) && w.depthFt - before < 1e-9) || status === "stuck");
   w.idleTicks = idle ? w.idleTicks + 1 : 0;
   if (idle && w.idleTicks % IDLE_WARN_TICKS === 0) {
     const hours = Math.round((w.idleTicks * TICK_MINUTES) / 60);
@@ -1082,6 +1135,7 @@ function guard(ctx: Ctx, w: Well, before: number): void {
     const counsel = status === "stuck" ? standingCounsel(ctx, w) : "";
     report(ctx, "idle", status === "stuck"
       ? `The tools are still stuck in the ${w.name} and the crew is waiting (${hours} h). Rig time runs on at ${usd(dayRateCents(st.crew))} a day: fish for them or abandon the hole.${counsel}`
+      : holding(w) ? `The crew is holding the ${w.name} at ${Math.round(w.depthFt)} ft, as you said (${hours} h). Rig time runs on at ${usd(dayRateCents(st.crew))} a day: drill on, or plug the hole.`
       : `Nobody is working the line on the ${w.name} (${hours} h). Rig time runs on at ${usd(dayRateCents(st.crew))} a day: take the controls, or let the driller work.`, true);
   }
   const days = available(st) / dayRateCents(st.crew);
@@ -2083,6 +2137,13 @@ export const rig: System<Json> = {
       if (finished) complete(ctx, w, w.busy!.op);
       // Pipe agreed while the bailer was in the hole, or on a Sunday, is run on the first working tick it can be.
       if (st.crew.agreed && !w.busy && !sunday && w.status === "drilling") doAgreed(ctx, w);
+      else if (!finished && !w.busy && holding(w)) {
+        if (!w.stopReported) {
+          w.stopReported = true;
+          w.feeding = false;
+          report(ctx, "stopAt", `The ${w.name} has reached ${Math.round(w.depthFt)} ft, where you said to stop. The crew holds; rig time runs on at ${usd(dayRateCents(st.crew))} a day. Drill on (a deeper depth, or none), or plug the hole.`, true);
+        }
+      }
       else if (!finished && !w.busy && w.status === "drilling" && !sunday) {
         // Step 5.2: rig, engine and boiler break down now and then while the rig works: the driller has it, or
         // the player feeds or drives (a rig nobody works stands, and does not wear).
@@ -2098,6 +2159,7 @@ export const rig: System<Json> = {
         guard(ctx, w, before);
         consult(ctx, w);
       }
+      if (w.status === "drilling") reckonMoney(ctx, w);
       // complete() and drill() may have ended the well; re-read its status.
       const status = w.status as Well["status"];
       if (status !== "gusher" && status !== "dry") ctx.schedule(ctx.now + TICK_MINUTES, "rig.tick");
@@ -2289,6 +2351,18 @@ export const rig: System<Json> = {
       noHands(w);
       w.auto = (c.payload as { on?: unknown })?.on === true;
       w.feeding = false;
+    },
+    "rig.stopAt"(ctx, c: Command) {
+      const st = S(ctx);
+      const w = activeHole(st);
+      if (!w || w.hired || w.client || (w.status !== "drilling" && w.status !== "rigging" && w.status !== "stuck")) throw new CommandRejected("There is no hole of the company's going.");
+      const ft = (c.payload as { ft?: unknown } | null)?.ft ?? null;
+      if (ft !== null && (typeof ft !== "number" || !Number.isFinite(ft) || ft < 1 || ft > MAX_DEPTH_FT)) throw new CommandRejected(`A depth in feet, up to ${MAX_DEPTH_FT}.`);
+      if (typeof ft === "number" && ft <= w.depthFt) throw new CommandRejected(`The hole is already ${Math.round(w.depthFt)} ft deep. Choose a deeper depth.`);
+      w.stopAtFt = ft === null ? null : Math.round(ft);
+      w.stopReported = false;
+      w.shortWarned = false;
+      notice(ctx, ft === null ? `The ${w.name} will be drilled on with no depth set.` : `The crew will stop the ${w.name} at ${Math.round(ft)} ft and hold for your word.`);
     },
     "rig.bail"(ctx) {
       const w = well(ctx);
@@ -2521,7 +2595,8 @@ function guarded(commands: Record<string, (ctx: Ctx, c: Command) => void>): Reco
     out[type] = (ctx, c) => {
       if (S(ctx).outcome.endedAt !== null) throw new CommandRejected("The company is finished. Start a new campaign from the Campaign menu.");
       // Step 5.2: on Sunday the crew rests: no work is begun by the player's order either.
-      if (SUNDAY_WORK.has(type) && restDay(ctx)) throw new CommandRejected(SUNDAY_WORDS);
+      // (A contractor's crew on a hired hole answers for its own tools: that refusal is the truer one.)
+      if (SUNDAY_WORK.has(type) && restDay(ctx) && !workedHole(S(ctx))?.hired) throw new CommandRejected(SUNDAY_WORDS);
       fn(ctx, c);
       review(ctx);
     };

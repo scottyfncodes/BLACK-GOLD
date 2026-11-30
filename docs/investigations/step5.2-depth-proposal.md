@@ -1,6 +1,6 @@
 # Step 5.2 follow-up: gameplay depth (proposal, for review; nothing implemented)
 
-> **Status: PROPOSAL.** PR #37 stays open and draft. No code is changed by this document.
+> **Status: P0 and P1 APPROVED and implemented (30 Nov 2026); results in `step5.2-validation.md` §12. P2 waits for a human gameplay checkpoint; P3, P4, Origins, contracting reform and step 6 are deferred.**
 > - **The review's finding (30 Nov 2026):** the calibrated pace made holes about 2.5× longer with no more decisions per hole (`step5.2-validation.md` §11.2). This is not acceptable as a gameplay outcome by itself.
 > - **The goal:** turn historical operational friction into managerial strategy, not waiting or micromanagement.
 

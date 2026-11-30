@@ -125,4 +125,5 @@ describe("the field's golden run (M8)", () => {
 // (16, 3 oil, in the control). docs/investigations/step5.2-validation.md. Moved again from "053cb9870cdba2" by
 // the review's fix: a rig nobody works no longer breaks down (here, the idle day after each rig-up); then from
 // "0575d11538f03f": the script's fishing orders that fall on a Sunday are refused (the crew rests).
-const GOLDEN_FIELD_HASH = "007efea5e20af5";
+// Then from "1fb9e02fa4d80c" by step 5.2 P0 (approved): the $2,500 purse (the $200 fixture is gone) and sticking by the foot.
+const GOLDEN_FIELD_HASH = "1fb9e02fa4d80c";

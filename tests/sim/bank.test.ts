@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMPAIGN_START, fromCalendar, gameEngine, MINUTES_PER_DAY, operationsOf, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, fromCalendar, gameEngine, MINUTES_PER_DAY, operationsOf, STARTING_CASH, type WorldState } from "../../src/sim";
 import { canonicalJson } from "../../src/sim/core/hash";
 import { balance, debtCents, post, recompute } from "../../src/sim/company/ledger";
 import { SURVEYS } from "../../src/content/geography/surveys";
@@ -28,7 +28,7 @@ describe("bank", () => {
     expect(rejected(cmd(w, "bank.borrow", { cents: 35_000 }))).toBe(true); // over a fifth of the rig's $1,500 on the books
     expect(rejected(cmd(w, "bank.borrow", { cents: 30_000 }))).toBe(false);
     expect(ops(w).debt).toBe(300);
-    expect(ops(w).cash).toBe(1800);
+    expect(ops(w).cash).toBe(STARTING_CASH + 300);
     expect(rejected(cmd(w, "bank.borrow", { cents: 5_000 }))).toBe(true);
   });
 
@@ -66,7 +66,7 @@ describe("bank", () => {
     expect(debtCents(ops(w).ledger)).toBe(14_975);
     cmd(w, "bank.repay", { cents: 1_000_000 });
     expect(ops(w).debt).toBe(0);
-    expect(ops(w).cash).toBe(1500);
+    expect(ops(w).cash).toBe(STARTING_CASH);
     gameEngine.advance(w, fromCalendar(1890, 3, 1, 1, 0));
     expect(interest(w)).toHaveLength(0); // repaid the same day: no midnight on the books
   });

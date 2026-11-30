@@ -31,7 +31,7 @@ const SPEEDS: { speed: Speed; label: string; title: string; key: string }[] = [
   { speed: "1x", label: "1×", title: "Normal speed: an hour a second (1)", key: "1" },
   { speed: "4x", label: "4×", title: "Fast: four hours a second (2)", key: "2" },
   { speed: "16x", label: "16×", title: "Faster: sixteen hours a second (3)", key: "3" },
-  { speed: "skip", label: "Skip", title: "Run until something needs you, at most to the start of next month (4)", key: "4" },
+  { speed: "skip", label: "Carry on", title: "Run until something needs you; with nothing going, to the start of next month (4)", key: "4" },
 ];
 
 /**

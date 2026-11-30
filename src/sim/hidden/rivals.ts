@@ -17,7 +17,8 @@ import { runningProfile, RUN_STEP_FT } from "./quicksand";
  * measured behaviour on other operators' own sites: 595 sites taken by the Rush on the strike worlds,
  * each drilled by the full engine to 1,800 ft, the driller's judgement trusted
  * (tools/analysis/equivalence.harness.ts). Fitted on the even-numbered worlds; checked on the odd
- * (docs/investigations/step5.2-validation.md). Before step 5.2: a flat 35 ft a day and a flat 15% lost.
+ * (docs/investigations/step5.2-validation.md). Refitted for P0 (sticking by the foot drilled where it comes with
+ * making hole). Before step 5.2: a flat 35 ft a day and a flat 15% lost.
  */
 export const RIVAL = {
   rigUpDays: HOLE.rigUpDays,
@@ -27,15 +28,15 @@ export const RIVAL = {
    * 600 ft it depends on running sand: `running` once more than 50 ft of it has been passed.
    */
   hazardPer1000Ft: [
-    { toFt: 600, clean: 0.26, running: 1.23 },
-    { toFt: 1200, clean: 0.51, running: 0.51 },
-    { toFt: 1500, clean: 1.17, running: 1.17 },
-    { toFt: Infinity, clean: 2.34, running: 2.34 },
+    { toFt: 600, clean: 0.24, running: 1.23 },
+    { toFt: 1200, clean: 0.49, running: 0.49 },
+    { toFt: 1500, clean: 1.12, running: 1.12 },
+    { toFt: Infinity, clean: 2.49, running: 2.49 },
   ],
   /** Elapsed ft a day after rig-up, deciles: holes finished above 1,200 ft; deeper; and holes lost. */
-  paceShallow: [19.5, 26.9, 27.7, 28.4, 29.0, 29.5, 30.0, 30.6, 31.8, 32.9, 36.5],
-  paceDeep: [16.0, 17.2, 17.8, 19.2, 23.2, 23.6, 24.5, 25.7, 27.0, 27.8, 30.1],
-  paceLost: [11.3, 16.6, 19.5, 22.4, 23.4, 25.1, 25.9, 26.9, 28.1, 29.6, 33.2],
+  paceShallow: [19.5, 26.9, 27.7, 28.4, 29.4, 29.5, 30.0, 30.6, 31.8, 32.9, 36.5],
+  paceDeep: [16.1, 17.1, 17.7, 18.9, 22.6, 23.6, 24.4, 25.4, 27.0, 28.1, 30.1],
+  paceLost: [11.3, 16.7, 19.6, 22.5, 23.4, 25.1, 25.9, 26.9, 27.9, 29.3, 33.2],
 } as const;
 
 /** Running sand of this strength counts as running (as in the engine's reading of the ground), and this much of it passed marks a hole as in it. */

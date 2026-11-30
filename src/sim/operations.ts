@@ -68,6 +68,11 @@ export interface Well {
   client?: { rivalId: string; form: "footage" | "day" } | null;
   /** The rig is pulling this hole's casing until then. */
   pullingUntil?: number | null;
+  /** Step 5.2 P1: the depth the company has said to stop at (the crew holds there), and whether that was reported. */
+  stopAtFt?: number | null;
+  stopReported?: boolean;
+  /** Step 5.2 P1: the driller has said the money runs short of the target (said once, until it no longer does). */
+  shortWarned?: boolean;
   /** Drive pipe going down, if any. */
   drive?: DriveJob | null;
   /** A string has collapsed in the hole: about where, and how many swaging jobs have been tried. */
@@ -248,7 +253,13 @@ export interface ContractingBook {
   declined: number;
 }
 
-export const STARTING_CASH = 1500;
+/**
+ * The company's purse at the start ($). Step 5.2 P0 (approved 30 Nov 2026): $2,500, recalibrated to the
+ * calibrated drilling pace. $1,500 had been set in M2 against a pace about 2.5× the evidence, and at the
+ * calibrated pace bought one attempt; $2,500 restores the first hour's measured shape
+ * (docs/investigations/step5.2-depth-proposal.md §1.1). The original slice planned about $4,000.
+ */
+export const STARTING_CASH = 2500;
 /** The rig and tools the company starts with, carried in the books at this value (see company/bank.ts). */
 export const RIG_VALUE = RIG_BOOK;
 export { COSTS } from "./costs";

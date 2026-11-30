@@ -50,7 +50,7 @@ test("stake a well, raise the derrick, feed the line, bail, and hand over to the
   // The rig opens on the derrick going up; raising it costs money.
   await expect(page.getByRole("dialog", { name: /The rig/ })).toBeVisible();
   await expect(page.getByTestId("rig-scene")).toBeVisible();
-  expect((await snap(page)).ops.cash).toBeLessThan(1500);
+  expect((await snap(page)).ops.cash).toBeLessThan(2500);
   await page.getByRole("radio", { name: "16×" }).click();
   await expect.poll(async () => (await snap(page)).ops.well!.status, { timeout: 20_000 }).toBe("drilling");
   await page.getByRole("radio", { name: "1×" }).click();

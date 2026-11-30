@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { ReckoningLine, StopAt } from "./Reckoning";
 import { formatClock, formatDate, type GameRuntime, type Snapshot, type Speed } from "../app/runtime";
 import { CAP_COST, COSTS, DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, haulQuote, MAX_STRINGS, MIN_STRING_FT, PIPE, stringCostCents, SWEET_FT, MINUTES_PER_DAY, wholeFeet, type DriveJob, type SampleEvidence } from "../sim";
 import { drawScene, SceneState } from "../render/rig/scene";
@@ -162,7 +163,9 @@ export function RigView({ runtime, snap, onClose }: Props) {
   // Step 5.2: on Sunday the crew rests; work in hand finishes, and no work is begun (the sim refuses it too).
   const restDay = isRestDay(toCalendar(snap.time).weekday);
   const sunday = restDay && !well.busy && (well.status === "drilling" || well.status === "stuck");
-  const speeds: [Speed, string][] = [["paused", "Pause"], ["1x", "1×"], ["4x", "4×"], ["16x", "16×"]];
+  const speeds: [Speed, string][] = [["paused", "Pause"], ["1x", "1×"], ["4x", "4×"], ["16x", "16×"], ["skip", "Carry on"]];
+  // Step 5.2 P1: the crew holds at the depth the company set.
+  const held = well.stopAtFt != null && well.depthFt >= well.stopAtFt && well.status === "drilling" && !well.busy;
   // Nobody on the line for an hour or more: say so, plainly and in red.
   const idle = well.status === "drilling" && !well.auto && !well.busy && well.idleTicks >= 12;
   const capPath = snap.paths.find((p) => p.kind === "cap");
@@ -200,7 +203,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
         <button type="button" class="rig-back" onClick={onClose}>← Map</button>
         <div class="rig-title">
           <h2>{well.name}</h2>
-          <p data-testid="rig-status" class={idle ? "red" : ""}>{done ? well.outcome : sunday ? "Sunday: the crew rests. Work begins again at midnight." : advice ? `${man.name} has a recommendation.` : collapse && !busy ? `The ${PIPE[well.strings[well.strings.length - 1]?.size ?? 0]!.name} has collapsed at about ${collapse.atFt} ft.` : drive && !busy ? (drive.refused && !drive.pounding ? "The pipe has about stopped. Set it here, or drive on." : `The maul is on the ${PIPE[drive.size]!.name} drive pipe.`) : busy ? `${busy}…${well.status === "rigging" && well.auto ? " The driller will start when it is up." : ""}` : well.status === "stuck" ? (byFoot ? `The tools are stuck. ${man.name} decides what is done: by the foot, it is the contractor's hole to save or lose.` : "The tools are stuck.") : hired ? `${man.name} is running ${hiredFrom?.name ?? "the contractor"}'s tools, ${terms}.` : job && well.auto ? `${man.name} is making hole for ${job.operator}, ${jobTerms}.` : well.auto ? "The driller is running the tools." : idle ? `Nobody is working the line. Rig time runs on at $${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate} a day.` : "Hold Feed to let out line and keep the needle in the band, or let the driller work."}</p>
+          <p data-testid="rig-status" class={idle ? "red" : ""}>{done ? well.outcome : held ? `Holding at ${wholeFeet(well.depthFt)} ft, as you said: drill on, or plug the hole.` : sunday ? "Sunday: the crew rests. Work begins again at midnight." : advice ? `${man.name} has a recommendation.` : collapse && !busy ? `The ${PIPE[well.strings[well.strings.length - 1]?.size ?? 0]!.name} has collapsed at about ${collapse.atFt} ft.` : drive && !busy ? (drive.refused && !drive.pounding ? "The pipe has about stopped. Set it here, or drive on." : `The maul is on the ${PIPE[drive.size]!.name} drive pipe.`) : busy ? `${busy}…${well.status === "rigging" && well.auto ? " The driller will start when it is up." : ""}` : well.status === "stuck" ? (byFoot ? `The tools are stuck. ${man.name} decides what is done: by the foot, it is the contractor's hole to save or lose.` : "The tools are stuck.") : hired ? `${man.name} is running ${hiredFrom?.name ?? "the contractor"}'s tools, ${terms}.` : job && well.auto ? `${man.name} is making hole for ${job.operator}, ${jobTerms}.` : well.auto ? "The driller is running the tools." : idle ? `Nobody is working the line. Rig time runs on at $${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate} a day.` : "Hold Feed to let out line and keep the needle in the band, or let the driller work."}</p>
         </div>
         <button type="button" class="rig-back" aria-pressed={muted} onClick={() => { setMuted(!muted); audio.current.setMuted(!muted); }}>{muted ? "Sound off" : "Sound on"}</button>
       </header>
@@ -224,7 +227,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
       )}
 
       {!done && !advice && (
-        <footer class={`rig-controls${job && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-client" : ""}`}>
+        <footer class={`rig-controls${job && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-client" : ""}${!job && !hired && snap.reckoning && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-reckon" : ""}`}>
           {jobStuckByDay && !well.busy ? (
             <div class="rig-row" data-testid="client-stuck">
               <p class="meta rig-lost">By the day, {cap1(job!.operator)} decides: it pays for fishing while its money lasts, and gives the hole up when it cannot.</p>
@@ -298,9 +301,11 @@ export function RigView({ runtime, snap, onClose }: Props) {
                   <p class="meta">The company's crew and {man.name} work the line. {cap1(job.operator)} orders and pays for the pipe{job.form === "day" ? ", and its fishing" : ""}.{job.form === "footage" ? " By the foot, a lost hole earns the company nothing." : ""}</p>
                 </div>
               )}
+              {!job && !hired && <ReckoningLine snap={snap} />}
+              {!job && !hired && <StopAt runtime={runtime} snap={snap} />}
               <div class="feel" aria-live="polite">
                 <div class="dial" aria-hidden="true"><div class="band" /><div class="needle" style={{ transform: `rotate(${needle * 70}deg)` }} /></div>
-                <div class="feel-text"><b class={!sunday && (slack < 0 || slack > SWEET_FT) ? "red" : ""}>{sunday ? "The crew rests" : well.status === "drilling" && !busy ? lineWord : busy ?? "Waiting"}</b><canvas ref={trace} class="trace" aria-hidden="true" /></div>
+                <div class="feel-text"><b class={!sunday && (slack < 0 || slack > SWEET_FT) ? "red" : ""}>{sunday ? "The crew rests" : held ? "Holding" : well.status === "drilling" && !busy ? lineWord : busy ?? "Waiting"}</b><canvas ref={trace} class="trace" aria-hidden="true" /></div>
               </div>
               <button
                 type="button"

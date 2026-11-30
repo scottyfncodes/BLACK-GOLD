@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMPAIGN_START, FIELD_COSTS, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, printedMap, readSpot, type AccountEvidence, type Evidence, type ReadingEvidence, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, FIELD_COSTS, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, printedMap, readSpot, STARTING_CASH, type AccountEvidence, type Evidence, type ReadingEvidence, type WorldState } from "../../src/sim";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 import { assess, moneyConcern, type Observations } from "../../src/sim/company/judgement";
 import { rockRule } from "../../src/sim/systems/fieldwork";
@@ -71,7 +71,7 @@ describe("the geologist's reading of the depth to the rock", () => {
     const r = consult(w, surveyOf(hill.x, hill.y).id);
     expect(r.basis.join(" ")).toMatch(/rise he measured/);
     expect(r.text).toMatch(/no promise of oil|guess/);
-    expect(operationsOf(w).cash).toBe(1_500 - FIELD_COSTS.geologistCents / 100);
+    expect(operationsOf(w).cash).toBe(STARTING_CASH - FIELD_COSTS.geologistCents / 100);
     const books = operationsOf(w).ledger.entries.filter((e) => e.category === "fieldwork");
     expect(books).toHaveLength(1);
     expect((w.systems.operations as unknown as { notebook: Evidence[] }).notebook.some((e) => e.kind === "reading")).toBe(true);

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAMPAIGN_START, COSTS, gameEngine, knowledgeOf, MINUTES_PER_DAY, operationsOf, STARTING_CASH, SWEET_FT, type WorldState } from "../../src/sim";
 import { ftToM } from "../../src/sim/math/units";
-import { post } from "../../src/sim/company/ledger";
 import { columnAt, generateGeology, isCharged, rockAt } from "../../src/sim/geology/truth/model";
 import { SURVEYS, insidePoly } from "../../src/content/geography/surveys";
 
@@ -99,11 +98,7 @@ describe("cable-tool drilling", () => {
       const site = oilSite(seed);
       if (!site) continue;
       const w = rigged(seed, site);
-      // Step 5.2: at the calibrated pace $1,500 seldom reaches the pay (0 of the first 8 worlds here; 2 before),
-      // which docs/investigations/step5.2-validation.md reports. This test is about where oil is found, not
-      // solvency: a TEST FIXTURE gives the company money to drill on (no game rule changed).
-      const ledger = (w.systems.operations as unknown as { ledger: Parameters<typeof post>[0] }).ledger;
-      post(ledger, w.time, "opening", "Test fixture (step 5.2): money to drill on", [{ account: "cash", cents: 300_000 }, { account: "equity", cents: -300_000 }]);
+      // (Step 5.2 gave this test fixture capital while the purse was $1,500; P0's $2,500 reaches the pay unaided.)
       cmd(w, "rig.auto", { on: true });
       for (let d = 0; d < 120; d++) {
         gameEngine.advance(w, w.time + MINUTES_PER_DAY);

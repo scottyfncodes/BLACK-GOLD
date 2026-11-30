@@ -330,3 +330,61 @@ The scripted profiles cannot show whether a human finds the longer holes richer.
 - repair choices (a hurried repair against a proper one);
 - cash planning shown against the hole's expected days;
 - per-foot or per-hour sticking (D-5.2-3), which decides how much casing timing matters.
+
+## 12. P0 and P1 (approved 30 Nov 2026): calibration, the reckoning, Carry on, Stop at
+**Scope approved:**
+- the opening purse at $2,500;
+- sticking by the foot drilled where it comes with making hole, by the hour where time causes it;
+- the driller's reckoning;
+- "Carry on" until something needs the player;
+- a depth to stop at.
+
+P2 (working policies) waits for a human gameplay checkpoint. P3, P4, Origins, contracting reform and step 6 are deferred.
+
+### 12.1 What changed
+- **P0, purse.** `STARTING_CASH` is $2,500 (was $1,500). Recorded in `economy1890.ts` with its reason. The $1,500 was set in M2 against the uncalibrated pace.
+- **P0, sticking** (`systems/rig.ts`):
+  - **By the foot drilled:** the base risk of the tools working on bottom, and a hole choked with cuttings. Coefficients are the first rig's hourly rates over the 4.03 ft an hour on bottom they were set at, which preserves the old per-foot risk.
+  - **By the hour:** too much slack line (bad practice whose risk runs while it lasts), and open or running sand caving on the tools.
+- **NPC model.** The abstraction was refitted to the engine's new losses (`hidden/rivals.ts`). Hold-out equivalence: days pass (KS 0.066 all, 0.061 completed, 0.09 lost). The same residuals remain: lost depth is slightly shallower (KS 0.134), and oil is 14.1% against 18.2%.
+- **P1, the reckoning** (`company/reckoning.ts`, pure; `reckoningFor` in `systems/rig.ts`; `ui/Reckoning.tsx`):
+  - **Inputs, public only:** this hole's pace (calendar days, Sundays and delays in); before it has one, about 25 ft a day [D: Carll's Dennis No. 1, 26].
+  - **Target:** the depth set, otherwise the geologist's reading.
+  - **Cost:** crew days; the next string of pipe when open sand calls for it; fishing as the hole has needed it (the county's 2.1 jobs a thousand feet before it has a record).
+  - **Money:** cash in hand, and with the bank's room.
+  - **Display:** at the rig and in the field notes.
+  - **Warning:** the driller says once when the money first reckons short of the target, and again only after it no longer does.
+- **P1, "Carry on"** (the speed control; `app/runtime.ts`):
+  - With work in hand it runs until an interrupt, at most 120 days; with nothing going, to the start of next month as before.
+  - At the rig it runs 2.5× faster than Skip did (the pace ratio), so a hole takes no longer to watch.
+  - With the driller on the rig, news is no longer a stop: the derrick up, tools freed by the jars, tools stuck. His counsel that follows is the stop.
+- **P1, "Stop at"** (`rig.stopAt`):
+  - The crew holds at the depth set and says so once; rig time runs on.
+  - The rig offers "Drill on" or "Plug the hole".
+  - The forecast aims at the depth.
+- **Fixes found on the way:**
+  - The rig view had no "Carry on" (only Pause to 16×).
+  - The stop-at form did not submit inside the rig dialog; it is now a button.
+  - While holding, the gauge said "Striking square".
+  - The forecast's days of money disagreed with the clock bar's (one counted the bank's room); both figures are now stated.
+  - The Sunday refusal pre-empted a hired rig's truer refusal.
+
+### 12.2 Acceptance (the criteria relevant to the approved scope)
+| # | Criterion | Result |
+|---|---|---|
+| A1 | First hour 15–25% producing; ladder preserved, each step ≥ 2 points; omniscient ≥ 40% | **20.3%** (control 20.3%). Blind 2.5 / informed 14.2 / disciplined 17.1 / omniscient 47.5. Uncappable strikes 3 (was 7). **Pass** |
+| A2 | No added waiting | One press carries a hole to its next decision (runs of up to 68 game days in the test, past month ends). On the map a 40-day hole passes in under a second; at the rig about 15 s, as before. **Pass** |
+| A3 | No artificial prompts | Over six holes, driven only by "Carry on", every stop was a decision: counsel on casing, driving, setting pipe, fishing and abandoning; outcomes; the reckoning; the depth reached. Breakdowns, repairs, Sundays, tools freed, derrick up and tools stuck (with the driller on) stop nothing (`tests/app/carry-on.test.ts`). **Pass** |
+| A4 | The reckoning is trustworthy | **Days: pass.** 81% / 79% / 86% within ±30% at 250 / 500 / 750 ft (102 holes). **Cost: unbiased** (mean 0.99 / 1.09 / 1.03 of actual) **but 48% / 50% / 58% within ±25%, short of the 75% set.** **Warning: 18 of 21 money-outs warned ≥ 5 days ahead (86%, 90% set), median lead 92 days.** The misses are lump costs a public reckoning cannot see coming: a fishing job ($60), a string the sands demand. A version that projected the hole's early casing forward overshot (mean 1.5×) and was dropped. The 75% and 90% thresholds (set in the proposal) proved stricter than any public forecast can meet in this ground. **Reported, not tuned** |
+| A8 | One rule for all operators | Refitted; hold-out equivalence as before (above) |
+| A9 | Provenance | The purse, the prior pace, the county's fishing rate and the per-foot conversion are labelled in code [D]/[M]; the reckoning is marked [G] (presentation of the game's own figures) |
+
+**Not applicable here:** A5–A7 (policies, strategies, decision counts) belong to P2 and later. Contracting criteria are deferred until contracting is viable.
+
+### 12.3 Candidate baselines (still for approval)
+| Baseline | Candidate |
+|---|---|
+| Ten-year golden | `17fe6b3417f2f7` |
+| Field golden | `1fb9e02fa4d80c` (the $200 fixture is gone: the unaided company now caps its strike, on day 55 with about $1,090) |
+| Version-2 replay | `0538463288d307` |
+| m7 | This run (`m7-p1`) |
