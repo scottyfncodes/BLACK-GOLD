@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { gameEngine } from "../../src/sim";
 import { strikeCapped } from "../fixtures/strike";
-import { loadWorld } from "./world";
+import { loadWorld, tapKm } from "./world";
 
 /**
  * M8b, the Rush, through the UI on phone and desktop: after the company's strike, other
@@ -24,21 +24,6 @@ const snap = (page: Page) => rt(page, (g) => g.snapshot());
 async function skipOnce(page: Page) {
   await rt(page, (g) => g.setSpeed("skip"));
   await expect.poll(async () => (await snap(page)).speed, { timeout: 15_000 }).toBe("paused");
-}
-
-async function tapKm(page: Page, x: number, y: number) {
-  const map = page.getByTestId("map");
-  for (let i = 0; i < 6; i++) {
-    await map.scrollIntoViewIfNeeded();
-    const box = (await map.boundingBox())!;
-    const [cx, cy, s] = (await map.getAttribute("data-view"))!.split(",").map(Number);
-    const px = (x - cx!) * s! + box.width / 2, py = (y - cy!) * s! + box.height / 2;
-    if (px > 24 && px < box.width - 24 && py > 24 && py < box.height - 24) { await map.click({ position: { x: px, y: py } }); return; }
-    const before = await map.getAttribute("data-view");
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await expect(map).not.toHaveAttribute("data-view", before!);
-  }
-  throw new Error(`(${x}, ${y}) km is not on the map`);
 }
 
 test("after a strike other operators come: news in the notes, their wells on the map, their driller's log, their land closed", async ({ page }) => {

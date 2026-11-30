@@ -167,7 +167,6 @@ body {
   white-space: nowrap;
   pointer-events: none;
 }
-/* On a phone the notes are below the map: a line on the map says what next, or what is selected. */
 .outcome-why {
   margin: 4px 0 10px;
   padding-left: 18px;
@@ -181,43 +180,219 @@ body {
   margin: 6px 0 8px;
   font-style: italic;
 }
-.map-cue {
+/*
+ * The guide card over the map: the road to first oil (five stops, done in carmine, ahead dashed as
+ * unproven ground is on this plate), one short line, and on a phone the action itself.
+ */
+.guide {
   position: absolute;
   left: 8px;
   right: 8px;
   top: 8px;
   margin: 0;
+  padding: 6px 6px 6px 10px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  text-align: left;
+}
+.road {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0 0 5px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-bottom: 1px solid var(--paper-edge);
+}
+.road-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+/* The stretch of road from the stop before: dashed ahead, carmine where the company has been. */
+.road-stop + .road-stop::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: calc(50% + 9px);
+  width: calc(100% - 18px);
+  border-top: 1px dashed var(--ink-soft);
+  opacity: 0.55;
+}
+.road-stop.is-done::before,
+.road-stop.is-now::before {
+  top: 5.5px;
+  border-top: 2px solid var(--accent);
+  opacity: 1;
+}
+.road-mark {
+  width: 9px;
+  height: 9px;
+  margin: 2px 0;
+  border: 1px solid var(--ink-soft);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.is-done .road-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+/* Where the company stands: a carmine target, stamped on when it gets there. */
+.is-now .road-mark {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border: 2px solid var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--paper);
+  animation: road-stamp 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes road-stamp {
+  from { transform: scale(2.4); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.road-name {
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.is-done .road-name {
+  color: var(--ink);
+}
+.is-now .road-name {
+  color: var(--accent);
+}
+.guide-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 6px 6px 12px;
-  background: var(--paper);
-  border: 1px solid var(--ink);
-  font-size: 14.5px;
-  line-height: 1.3;
+  min-height: var(--tap);
 }
-.map-cue span {
+.guide-text {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  text-wrap: pretty;
 }
-.map-cue-act {
+.guide.has-name .guide-text {
+  display: none;
+}
+/* What is selected: its name leads down to its notes. */
+.guide-name {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 17px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.guide-name-text {
+  text-decoration: underline;
+  text-decoration-color: var(--paper-edge);
+  text-underline-offset: 4px;
+}
+.guide-name small {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.guide-down {
+  color: var(--ink-soft);
+}
+/* The one action: the plate's primary, carmine. */
+.guide-act {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  min-width: 112px;
+  padding: 4px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 16px var(--font-body);
+  line-height: 1.15;
+  cursor: pointer;
+  animation: guide-act-in 0.3s ease-out;
+}
+.guide-act small {
+  font-size: 12px;
+  font-style: italic;
+  opacity: 0.9;
+}
+.guide-act:disabled {
+  border-color: var(--paper-edge);
+  background: var(--paper);
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+@keyframes guide-act-in {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: none; }
+}
+.guide-more {
   flex: 0 0 auto;
   min-height: var(--tap);
   padding: 0 12px;
   border: 1px solid var(--ink);
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--ink);
-  font: inherit;
-  font-style: italic;
+  font: italic 14.5px var(--font-body);
   cursor: pointer;
 }
-.map-cue-act:active {
-  background: var(--ink);
-  color: var(--paper);
+.guide-more:active,
+.guide-name:active {
+  background: var(--paper-deep);
 }
+.guide-more:focus-visible,
+.guide-name:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Inside the card's edge: a paper rule within the carmine, like a stamped border. */
+.guide-act:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -5px;
+}
+/* Where the notes stand beside the map they carry the actions: the card keeps to the road and the line. */
 @media (min-width: 900px) {
-  .map-cue {
+  .guide {
+    right: auto;
+    width: min(440px, calc(100% - 16px));
+  }
+  .guide-plain,
+  .guide-name,
+  .guide-act,
+  .guide-more {
     display: none;
+  }
+  .guide.has-name .guide-text {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-now .road-mark,
+  .guide-act {
+    animation: none;
   }
 }
 .section-empty {
@@ -233,6 +408,7 @@ body {
   margin: 0 auto;
   max-width: 52ch;
   text-align: center;
+  text-wrap: balance;
 }
 .section-empty-title {
   margin-bottom: 6px !important;
@@ -285,6 +461,9 @@ body {
 }
 .tool-gap {
   flex: 1;
+}
+.map-tools-zoom {
+  justify-content: flex-end;
 }
 
 /* Field notes */
@@ -479,6 +658,22 @@ table.log td:nth-child(-n + 2) {
   background: var(--paper);
   color: var(--ink);
 }
+/* Something is out working and the clock is stopped: Carry on is the next thing to press. */
+.speed[data-ready] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  animation: speed-ready 1.6s ease-in-out infinite;
+}
+@keyframes speed-ready {
+  0%, 100% { outline-offset: 1px; outline-color: rgba(163, 48, 42, 0.9); }
+  50% { outline-offset: 5px; outline-color: rgba(163, 48, 42, 0.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .speed[data-ready] { animation: none; }
+}
 .status {
   margin: 0;
   min-height: 1.3em;
@@ -601,6 +796,12 @@ table.log td:nth-child(-n + 2) {
     flex: 1;
     height: auto;
     min-height: 0;
+  }
+}
+/* On a phone, before the company knows anything to draw a section from, the notes come straight after the map. */
+@media (max-width: 899px) {
+  .figs-solo .fig-section {
+    display: none;
   }
 }
 

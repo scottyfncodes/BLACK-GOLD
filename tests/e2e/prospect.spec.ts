@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { tapKm } from "./world";
 
 /**
  * M1: a single playable prospect. Observation (walking, asking about wells) becomes carmine
@@ -9,30 +10,6 @@ const SEED = "00000000b1ac0003";
 
 type Rt = { blackGold: { newCampaign(s: string): Promise<void>; snapshot(): { print: { hills: { x: number; y: number }[]; wells: { id: string; x: number; y: number; owner: string }[] }; knowledge: { evidence: { kind: string }[]; task: unknown } } } };
 const snap = (page: Page) => page.evaluate(() => (window as unknown as Rt).blackGold.snapshot());
-
-async function view(page: Page) {
-  const raw = await page.getByTestId("map").getAttribute("data-view");
-  const [cx, cy, s] = raw!.split(",").map(Number);
-  return { cx: cx!, cy: cy!, s: s! };
-}
-
-/** Tap a place given in km, zooming out first if it is off the visible map. */
-async function tapKm(page: Page, x: number, y: number) {
-  const map = page.getByTestId("map");
-  for (let i = 0; i < 4; i++) {
-    const box = (await map.boundingBox())!;
-    const v = await view(page);
-    const px = (x - v.cx) * v.s + box.width / 2, py = (y - v.cy) * v.s + box.height / 2;
-    if (px > 24 && px < box.width - 24 && py > 24 && py < box.height - 24) {
-      await map.click({ position: { x: px, y: py } });
-      return;
-    }
-    const before = await map.getAttribute("data-view");
-    await page.getByRole("button", { name: "Zoom out" }).click();
-    await expect(map).not.toHaveAttribute("data-view", before!);
-  }
-  throw new Error(`(${x}, ${y}) km is not on the map`);
-}
 
 async function waitForReturn(page: Page) {
   await page.getByRole("radio", { name: "Carry on" }).click();

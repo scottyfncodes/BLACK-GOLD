@@ -8,9 +8,11 @@ interface Props {
   runtime: GameRuntime;
   snap: Snapshot;
   line: SectionLine | undefined;
+  /** Whether the company knows anything yet to draw a section from. */
+  learned?: boolean;
 }
 
-export function SectionFigure({ runtime, snap, line }: Props) {
+export function SectionFigure({ runtime, snap, line, learned = true }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -41,6 +43,11 @@ export function SectionFigure({ runtime, snap, line }: Props) {
       <div class="section-wrap" ref={wrap}>
         {line ? (
           <canvas ref={canvas} class="section" role="img" data-testid="section" aria-label={`Section along ${line.letter}—${line.letter}′, drawn from what the company holds: its own holes (observed), settlers' accounts (told), and the geologist's readings and correlations (inferred). Blank paper is unknown ground.`} />
+        ) : !learned ? (
+          <div class="section-empty">
+            <p class="section-empty-title">Nothing is known beneath the prairie yet</p>
+            <p>What the company learns, walking the land and drilling, is drawn here.</p>
+          </div>
         ) : (
           <div class="section-empty">
             <p class="section-empty-title">No line of section yet</p>
