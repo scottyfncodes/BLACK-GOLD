@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { pristineOrders, setPosture } from "./Orders";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { GameRuntime, Snapshot } from "../app/runtime";
 import { SURVEYS } from "../content/geography/surveys";
@@ -263,10 +264,15 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
       }
       if (t === "stake") {
         const plan = latest.current.hirePlan;
+        // Find the Fun step 2: a company's first hole is supervised, not operated, unless it has chosen otherwise.
+        const firstHole = !plan && pristineOrders(s);
         const reason = !plan ? runtime.command("rig.spud", { x: km[0], y: km[1] })
           : "wait" in plan ? runtime.command("hire.wait", { x: km[0], y: km[1], depositCents: plan.depositCents })
           : runtime.command("hire.engage", { x: km[0], y: km[1], contractorId: plan.contractorId, depositCents: plan.depositCents });
         if (reason) { setRefusal(reason); return; }
+        if (firstHole) setPosture(runtime, "balanced");
+        // Supervised by default: the driller takes the tools when the derrick is up; "Take the controls" is one tap.
+        if (!plan) runtime.command("rig.auto", { on: true });
         latest.current.setTool("select");
         // Waiting in line stakes the spot; the rig is opened when one is hired.
         if (!reason && !(plan && "wait" in plan)) latest.current.onOpenRig();

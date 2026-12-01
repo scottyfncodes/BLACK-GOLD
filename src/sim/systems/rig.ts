@@ -375,7 +375,8 @@ function driveTick(ctx: Ctx, w: Well): void {
   const joint = (0.0015 * fric + (d.pounding ? 0.08 : 0.02) * excess) * (1.3 - a.reliability);
   const crush = (d.pounding ? 0.015 : 0.002) * excess * (0.4 + s + d.shoeFt / 1000) * (1.2 - 0.4 * a.reliability);
   if (ctx.random("rig:joint") < joint * H) {
-    report(ctx, "parted", `The maul came down dead on the ${pipe}: a joint has parted somewhere above the shoe. It will drive no further.`, true);
+    // Find the Fun step 2: news when the driller has the rig (what follows is his to decide, or to ask); a call to the controls by hand.
+    report(ctx, "parted", `The maul came down dead on the ${pipe}: a joint has parted somewhere above the shoe. It will drive no further.`, !w.auto);
     setDrive(ctx, w, true);
     return;
   }
@@ -390,7 +391,7 @@ function driveTick(ctx: Ctx, w: Well): void {
   if (d.log.length >= 3) d.peak = Math.max(d.peak ?? 0, lately);
   // Past refusal the pipe can stop altogether: then it is set where it stands.
   if (d.pounding && d.log.length >= 3 && lately < 0.1) {
-    report(ctx, "refused", `The ${pipe} will not go another inch at ${Math.round(d.shoeFt)} ft. It is set there.`, true);
+    report(ctx, "refused", `The ${pipe} will not go another inch at ${Math.round(d.shoeFt)} ft. It is set there.`, !w.auto);
     setDrive(ctx, w, false);
     return;
   }
@@ -941,7 +942,7 @@ function complete(ctx: Ctx, w: Well, op: Operation): void {
         w.fillFt = Math.max(0, w.fillFt - 4);
         // Step 5.2 P1: news, not a decision, when the driller has the rig (he drills on); a call to the controls otherwise.
         report(ctx, "fished", "The jars broke them loose. The tools are free.", !w.auto);
-      } else report(ctx, "fishfail", "The fishing job failed. The tools are still fast in the hole.", true);
+      } else report(ctx, "fishfail", "The fishing job failed. The tools are still fast in the hole.", !w.auto);
       return;
   }
 }
