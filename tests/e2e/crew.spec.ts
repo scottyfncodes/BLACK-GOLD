@@ -125,11 +125,15 @@ test("the crew sheet: his record, standing orders, and hiring between wells only
   const crew = page.getByTestId("crew");
   await expect(crew).toBeVisible();
   await expect(crew.getByTestId("record")).toContainText("Nothing yet");
-  await crew.getByTestId("orders-judgement").click();
-  await expect(crew.getByTestId("orders")).toContainText("a calendar month");
-  await crew.getByTestId("budget-more").click();
-  expect((await snap(page)).ops.crew.orders).toMatchObject({ authority: "judgement", budgetCents: 20_000 });
-  await crew.getByTestId("orders-ask").click();
+  // Find the Fun step 2: three postures over the same standing orders.
+  await expect(crew.getByTestId("posture-careful")).toHaveAttribute("aria-checked", "true");
+  await crew.getByTestId("posture-balanced").click();
+  await expect(crew.getByTestId("orders")).toContainText("a month");
+  expect((await snap(page)).ops.crew.orders).toMatchObject({ authority: "judgement", budgetCents: 60_000 });
+  await crew.getByTestId("posture-bold").click();
+  expect((await snap(page)).ops.crew.orders).toMatchObject({ authority: "judgement", budgetCents: 100_000 });
+  await crew.getByTestId("posture-careful").click();
+  expect((await snap(page)).ops.crew.orders.authority).toBe("ask");
   const before = (await snap(page)).ops.crew.driller.id;
   await crew.getByTestId("hire").first().click();
   expect((await snap(page)).ops.crew.driller.id).not.toBe(before);

@@ -2,6 +2,7 @@ import { rigWell } from "./rigWell";
 import { useEffect, useRef } from "preact/hooks";
 import { formatDate, type GameRuntime, type Snapshot } from "../app/runtime";
 import { PIPE, type DrillerRecord } from "../sim";
+import { OrdersChoice } from "./Orders";
 
 /**
  * The driller: his advice, his record and the men who might replace him. Everything here is what
@@ -78,10 +79,9 @@ export function CrewSheet({ runtime, snap, open, onClose }: { runtime: GameRunti
     if (open && !d.open) { runtime.setSpeed("paused"); d.showModal(); }
     if (!open && d.open) d.close();
   }, [open, runtime]);
-  const crew = snap.ops.crew, d = crew.driller, o = crew.orders;
+  const crew = snap.ops.crew, d = crew.driller;
   const w = snap.ops.well;
   const busy = !!w && (w.status === "rigging" || w.status === "drilling" || w.status === "stuck" || !!w.pullingUntil);
-  const setOrders = (authority: "ask" | "judgement", budgetCents = o.budgetCents) => runtime.command("crew.orders", { authority, budgetCents });
   return (
     <dialog ref={ref} class="sheet crew" aria-labelledby="crew-title" data-testid="crew" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
       {open && (
@@ -107,22 +107,9 @@ export function CrewSheet({ runtime, snap, open, onClose }: { runtime: GameRunti
             )}
           </section>
           <section class="sheet-section" aria-labelledby="orders-h" data-testid="orders">
-            <h3 id="orders-h">Standing orders</h3>
-            <div class="row" role="radiogroup" aria-label="When he spends money">
-              <button type="button" role="radio" aria-checked={o.authority === "ask"} class={`button ${o.authority === "ask" ? "button-primary" : ""}`} data-testid="orders-ask" onClick={() => setOrders("ask")}>Ask before spending</button>
-              <button type="button" role="radio" aria-checked={o.authority === "judgement"} class={`button ${o.authority === "judgement" ? "button-primary" : ""}`} data-testid="orders-judgement" onClick={() => setOrders("judgement")}>Use his judgement</button>
-            </div>
-            {o.authority === "judgement" ? (
-              <>
-                <p class="meta">He may spend up to <b>{usd(o.budgetCents)}</b> a calendar month on pipe and fishing without asking ({usd(o.spentCents)} so far this month). He never plugs a hole without asking, and never spends below what the company needs to start again.</p>
-                <div class="row">
-                  <button type="button" class="button" data-testid="budget-less" disabled={o.budgetCents <= 5_000} onClick={() => setOrders("judgement", o.budgetCents - 5_000)}>− $50</button>
-                  <button type="button" class="button" data-testid="budget-more" disabled={o.budgetCents >= 50_000} onClick={() => setOrders("judgement", o.budgetCents + 5_000)}>+ $50</button>
-                </div>
-              </>
-            ) : (
-              <p class="meta">He tells you what he sees and what he would do, and the clock stops until you answer.</p>
-            )}
+            <h3 id="orders-h">How he runs a hole</h3>
+            <OrdersChoice runtime={runtime} snap={snap} />
+            <p class="meta">Whatever you choose, he never plugs a hole without asking, and never spends below what the company needs to start again.</p>
           </section>
           <section class="sheet-section" aria-labelledby="hire-h" data-testid="candidates">
             <h3 id="hire-h">Men looking for work in Beaumont</h3>

@@ -57,6 +57,8 @@ test("review scenario: leaving the rig after the derrick is up hands it to the d
   await tapKm(page, hill.x - 0.15, hill.y - 0.1);
   const rig = page.getByRole("dialog", { name: /The rig/ });
   await expect(rig).toBeVisible();
+  // Find the Fun step 2: the driller has the tools after the stake; the review's player took the line by hand.
+  await rig.getByRole("button", { name: /Take the controls/ }).click();
   await rig.getByRole("radio", { name: "16×" }).click();
   await expect.poll(async () => (await snap(page)).ops.well!.status, { timeout: 20_000 }).toBe("drilling");
   await expect(page.getByTestId("rig-status")).toContainText("or let the driller work");
@@ -89,6 +91,7 @@ test("review scenario: at 16× in the rig with nobody on the line, the clock sto
   await page.getByTestId("stake").click();
   await tapKm(page, hill.x - 0.15, hill.y - 0.1);
   const rig = page.getByRole("dialog", { name: /The rig/ });
+  await rig.getByRole("button", { name: /Take the controls/ }).click();
   await rig.getByRole("radio", { name: "16×" }).click();
   await expect.poll(async () => (await snap(page)).ops.well!.status, { timeout: 20_000 }).toBe("drilling");
   const s0 = await snap(page);
@@ -108,16 +111,19 @@ test("review scenario: at 16× in the rig with nobody on the line, the clock sto
   await expect.poll(async () => (await snap(page)).ops.well!.depthFt, { timeout: 20_000 }).toBeGreaterThan(15);
 });
 
-test("the driller can be engaged while the derrick is going up", async ({ page }) => {
+test("the driller has the tools from the stake, and can be handed them again while the derrick is going up", async ({ page }) => {
   await start(page, REVIEW_SEED);
   const hill = (await snap(page)).print.hills[0]!;
   await tapKm(page, hill.x - 0.15, hill.y - 0.1);
   await page.getByTestId("lease-asking").click();
   await page.getByTestId("stake").click();
   await tapKm(page, hill.x - 0.15, hill.y - 0.1);
-  await expect(page.getByTestId("driller")).toBeEnabled();
+  // Find the Fun step 2: supervised by default; taking the line and handing it back still works while rigging.
+  await expect(page.getByTestId("driller")).toContainText("Take the controls");
   await page.getByTestId("driller").click();
-  await expect(page.getByTestId("driller")).toContainText("Driller ready");
+  await expect(page.getByTestId("driller")).toContainText("Let the driller");
+  await page.getByTestId("driller").click();
+  await expect(page.getByTestId("driller")).toContainText("Take the controls");
   await page.getByRole("dialog", { name: /The rig/ }).getByRole("radio", { name: "16×" }).click();
   // Once the derrick is up, he makes hole: read from the well, not from the status line, which the next event
   // (a bailing, a sample) overwrites within moments at 16×.

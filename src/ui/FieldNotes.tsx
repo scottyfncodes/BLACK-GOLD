@@ -7,6 +7,7 @@ import { GroundReading, HoleAccount, RiseCase, riseOf } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
 import { rigWell } from "./rigWell";
+import { afterDerrick } from "./Guide";
 import { ContractingBlock } from "./Contracting";
 import { useState } from "preact/hooks";
 import type { HirePlan } from "./MapFigure";
@@ -210,7 +211,7 @@ function HireBlock({ runtime, snap, leased, drilling, onHire }: { runtime: GameR
     </div>
   );
 }
-const stakeNote = () => `${dollars(COSTS.rigUp)} to raise a derrick, then tap the spot`;
+const stakeNote = (ops: Snapshot["ops"]) => `${dollars(COSTS.rigUp)} for the derrick, ${afterDerrick(ops)}; then tap the spot`;
 
 function wellWords(w: Well): string {
   if (w.status === "rigging") return "· the derrick is going up";
@@ -420,7 +421,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
         <HaulQuote snap={snap} surveyId={s.id} />
         <div class="acts">
           <button type="button" class="button button-drill" data-testid="stake" disabled={drilling || !leased || !snap.ops.bank.rigOwned || !!snap.ops.contract || !!snap.ops.outcome.ended || snap.ops.cash < COSTS.rigUp} onClick={onStake}>
-            Stake a well here<small>{snap.ops.outcome.ended ? "the company is finished" : !snap.ops.bank.rigOwned ? "the company has no rig" : snap.ops.contract ? "the rig is out on contract" : drilling ? "one rig at a time" : !leased ? "lease the land first" : stakeNote()}</small>
+            Stake a well here<small>{snap.ops.outcome.ended ? "the company is finished" : !snap.ops.bank.rigOwned ? "the company has no rig" : snap.ops.contract ? "the rig is out on contract" : drilling ? "one rig at a time" : !leased ? "lease the land first" : stakeNote(snap.ops)}</small>
           </button>
         </div>
         <HireBlock runtime={runtime} snap={snap} leased={leased} drilling={drilling} onHire={onHire} />

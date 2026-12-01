@@ -10,6 +10,7 @@ import { toCalendar } from "../sim";
 import { isRestDay } from "../sim/drilling/pace";
 import { rigWell } from "./rigWell";
 import { accountFor, HoleAccount } from "./Ground";
+import { OrdersChoice } from "./Orders";
 
 interface Props {
   runtime: GameRuntime;
@@ -203,6 +204,10 @@ export function RigView({ runtime, snap, onClose }: Props) {
   const jobTerms = !job ? "" : job.form === "footage" ? `by the foot, as deep as ${(job.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, ${jobDays} of as many as ${job.limitDays} days`;
   const jobStuckByDay = !!job && job.form === "day" && well.status === "stuck";
   const terms = !hired ? "" : byFoot ? `by the foot, paid to ${(hired.limitFt ?? 0).toLocaleString("en-US")} ft` : `by the day, ${Math.min(daysOn, hired.limitDays ?? daysOn)} of ${hired.limitDays} days`;
+  // Find the Fun step 2: with the driller on the company's own hole, the rig is supervised, not operated: the
+  // reckoning, how he runs it, what he has spent, where to stop; the hand-drilling instruments wait for "Take the controls".
+  const supervised = !job && !hired && well.auto && (well.status === "drilling" || well.status === "rigging") && !(drive && !busy);
+  const spent = snap.ops.ledger.entries.filter((e) => e.category === "drilling" && e.ref?.wellId === well.id).slice(-3).reverse();
 
   return (
     <div class="rig" role="dialog" aria-label={`The rig: ${well.name}`}>
@@ -219,10 +224,11 @@ export function RigView({ runtime, snap, onClose }: Props) {
         <button type="button" class="rig-back" aria-pressed={muted} onClick={() => { setMuted(!muted); audio.current.setMuted(!muted); }}>{muted ? "Sound off" : "Sound on"}</button>
       </header>
 
-      <aside class="rig-gauges" aria-label="Rig gauges">
+      <aside class={`rig-gauges${supervised ? " rig-gauges-three" : ""}`} aria-label="Rig gauges">
         <div class="gauge gauge-depth"><span>Depth</span><b data-testid="rig-depth">{wholeFeet(well.depthFt)}</b><i>feet</i></div>
-        <div class="gauge"><span>Cuttings</span><div class={`bar ${well.fillFt > 5.5 ? "warn" : ""}`}><div style={{ width: `${Math.min(100, (well.fillFt / 10) * 100)}%` }} /></div><i>{well.fillFt > 5.5 ? "bail the hole" : `${well.fillFt.toFixed(1)} ft in the hole`}</i></div>
-        <div class="gauge"><span>Bit</span><div class={`bar ${well.sharp < 0.4 ? "warn" : ""}`}><div style={{ width: `${well.sharp * 100}%` }} /></div><i>{well.sharp < 0.4 ? "blunt: dress it" : "sharp enough"}</i></div>
+        {/* Find the Fun step 2: the cuttings and the bit are the hand driller's instruments; the supervisor needs depth, pipe and money. */}
+        {!supervised && <div class="gauge"><span>Cuttings</span><div class={`bar ${well.fillFt > 5.5 ? "warn" : ""}`}><div style={{ width: `${Math.min(100, (well.fillFt / 10) * 100)}%` }} /></div><i>{well.fillFt > 5.5 ? "bail the hole" : `${well.fillFt.toFixed(1)} ft in the hole`}</i></div>}
+        {!supervised && <div class="gauge"><span>Bit</span><div class={`bar ${well.sharp < 0.4 ? "warn" : ""}`}><div style={{ width: `${well.sharp * 100}%` }} /></div><i>{well.sharp < 0.4 ? "blunt: dress it" : "sharp enough"}</i></div>}
         <button type="button" class="gauge gauge-btn" data-testid="casing-open" aria-label={`Casing: ${well.strings.length} of ${MAX_STRINGS} strings set, ${Math.round(well.openSandFt)} ft of open sand`} onClick={() => setCasingOpen(true)}>
           <span>Casing {well.strings.length}/{MAX_STRINGS}</span>
           <div class={`bar ${well.openSandFt > 80 ? "warn" : ""}`}><div style={{ width: `${Math.min(100, well.openSandFt / 1.5)}%` }} /></div>
@@ -238,7 +244,7 @@ export function RigView({ runtime, snap, onClose }: Props) {
       )}
 
       {!done && !advice && (
-        <footer class={`rig-controls${job && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-client" : ""}${!job && !hired && snap.reckoning && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-reckon" : ""}`}>
+        <footer class={`rig-controls${job && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-client" : ""}${supervised ? " rig-controls-supervised" : !job && !hired && snap.reckoning && !(well.status === "stuck" && !well.busy) && !(drive && !busy) ? " rig-controls-reckon" : ""}`}>
           {jobStuckByDay && !well.busy ? (<>
             <div class="rig-row" data-testid="client-stuck">
               <p class="meta rig-lost">By the day, {cap1(job!.operator)} decides: it pays for fishing while its money lasts, and gives the hole up when it cannot.</p>
@@ -298,6 +304,25 @@ export function RigView({ runtime, snap, onClose }: Props) {
                 {sandBack && nextPipe && well.status === "drilling" && (
                   <button type="button" class="button rig-row-span" data-testid="drive-start" disabled={!!busy || restDay} onClick={startDrive}>Drive the {nextPipe.name} instead<small>about ${driveCost}{head ? "" : `, with a drive head ($${DRIVE.headCents / 100})`}</small></button>
                 )}
+              </div>
+              {speedRow}
+            </>
+          ) : supervised ? (
+            <>
+              <ReckoningLine snap={snap} />
+              <OrdersChoice runtime={runtime} snap={snap} compact />
+              {spent.length > 0 && (
+                <ul class="spent" data-testid="spent" aria-label="Spent on this hole">
+                  {spent.map((e, i) => {
+                    const cents = -e.lines.filter((l) => l.account === "cash").reduce((a, l) => a + l.cents, 0);
+                    return <li key={i}><span class="meta">{formatDate(e.t)}</span> {e.memo.replace(` in the ${well.name}`, "").replace(` on the ${well.name}`, "").replace(` for the ${well.name}`, "")}<b>{cents > 0 ? ` $${Math.ceil(cents / 100)}` : ""}</b></li>;
+                  })}
+                </ul>
+              )}
+              <StopAt runtime={runtime} snap={snap} />
+              <div class="rig-row rig-row-two">
+                <button type="button" class="button" data-testid="driller" aria-pressed={well.auto} onClick={act("rig.auto", { on: false })}>Take the controls<small>drill by hand · A</small></button>
+                <button type="button" class="button" disabled={well.status !== "drilling"} onClick={act("rig.abandon")}>Plug the hole<small>stop here</small></button>
               </div>
               {speedRow}
             </>

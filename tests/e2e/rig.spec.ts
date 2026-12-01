@@ -6,7 +6,7 @@ import { tapKm } from "./world";
  * sample, hand the tools to the driller, and see the well on the map. UI only.
  */
 const SEED = "00000000b1ac0003";
-type Snap = { print: { hills: { x: number; y: number }[] }; ops: { cash: number; well: { status: string; depthFt: number; feeding: boolean } | null }; knowledge: { evidence: { kind: string }[] } };
+type Snap = { print: { hills: { x: number; y: number }[] }; ops: { cash: number; well: { status: string; depthFt: number; feeding: boolean; auto: boolean } | null }; knowledge: { evidence: { kind: string }[] } };
 const snap = (page: Page) => page.evaluate(() => (window as unknown as { blackGold: { snapshot(): Snap } }).blackGold.snapshot());
 
 test.beforeEach(async ({ page }) => {
@@ -21,7 +21,7 @@ test("the plate states the goal and the next step", async ({ page }) => {
   await expect(page.getByTestId("goal")).toContainText("Next:");
 });
 
-test("stake a well, raise the derrick, feed the line, bail, and hand over to the driller", async ({ page }) => {
+test("stake a well: the driller has the tools; take the controls, feed the line, bail, and hand back to the driller", async ({ page }) => {
   test.setTimeout(75_000);
   const hill = (await snap(page)).print.hills[0]!;
   await tapKm(page, hill.x, hill.y);
@@ -34,6 +34,12 @@ test("stake a well, raise the derrick, feed the line, bail, and hand over to the
   await expect(page.getByRole("dialog", { name: /The rig/ })).toBeVisible();
   await expect(page.getByTestId("rig-scene")).toBeVisible();
   expect((await snap(page)).ops.cash).toBeLessThan(2500);
+  // Find the Fun step 2: supervised by default. The driller has the hole and the company's first hole runs Balanced.
+  await expect(page.getByTestId("posture-balanced")).toHaveAttribute("aria-checked", "true");
+  expect((await snap(page)).ops.well!.auto).toBe(true);
+  await expect(page.getByTestId("feed")).toHaveCount(0);
+  // Hand drilling is one tap away.
+  await page.getByRole("button", { name: /Take the controls/ }).click();
   await page.getByRole("radio", { name: "16×" }).click();
   await expect.poll(async () => (await snap(page)).ops.well!.status, { timeout: 20_000 }).toBe("drilling");
   await page.getByRole("radio", { name: "1×" }).click();
@@ -94,6 +100,13 @@ test("the rig fits the screen: no horizontal scroll, controls reachable", async 
   await page.getByTestId("stake").click();
   await tapKm(page, hill.x + 0.15, hill.y + 0.1);
   await expect(page.getByTestId("rig-scene")).toBeVisible();
+  // The supervised panel fits too; then the hand-drilling controls.
+  for (const name of [/^Careful/, /^Balanced/, /^Bold/, /Take the controls/]) {
+    const b = (await page.getByRole(/Take/.test(String(name)) ? "button" : "radio", { name }).boundingBox())!;
+    expect(b.height, String(name)).toBeGreaterThanOrEqual(44);
+    expect(b.y + b.height, String(name)).toBeLessThanOrEqual((page.viewportSize()?.height ?? 900) + 1);
+  }
+  await page.getByRole("button", { name: /Take the controls/ }).click();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   for (const name of [/^Bail/, /^Dress bit/, /^Set 10-inch/, /Let the driller/, "← Map"]) {

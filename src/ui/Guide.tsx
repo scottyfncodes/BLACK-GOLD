@@ -35,6 +35,15 @@ export interface GuideAct {
 const usd = (n: number) => "$" + Math.floor(n).toLocaleString("en-US");
 const going = (status: string) => status === "rigging" || status === "drilling" || status === "stuck";
 
+/**
+ * Find the Fun step 2: what a derrick leaves the company, said before the money is spent. A newcomer with
+ * $424 raised a $350 derrick and the money was gone two days into the hole.
+ */
+export function afterDerrick(ops: Snapshot["ops"]): string {
+  const days = Math.max(0, Math.floor((ops.cash - COSTS.rigUp) / ops.dayRate));
+  return `then ${days} ${days === 1 ? "day" : "days"} of drilling`;
+}
+
 /** Whether the company can raise a derrick now (a lease to stand it on is the map's business). */
 function canStake(snap: Snapshot): boolean {
   const w = rigWell(snap.ops);
@@ -56,7 +65,7 @@ export function guideAct({ runtime, snap, selection, station, onStake, onOpenRig
   if (selection?.kind === "survey") {
     const s = SURVEYS.find((x) => x.id === selection.id);
     if (!s || rivalHolder(ops.rush, s.id, snap.time)) return null;
-    if (activeLease(ops.leases, s.id, snap.time)) return canStake(snap) ? { label: "Stake a well", sub: `${usd(COSTS.rigUp)}, then tap the spot`, run: onStake } : null;
+    if (activeLease(ops.leases, s.id, snap.time)) return canStake(snap) ? { label: "Stake a well", sub: `${usd(COSTS.rigUp)} · ${afterDerrick(ops)}`, run: onStake } : null;
     const walked = snap.knowledge.evidence.some((e) => e.kind === "walked" && e.surveyId === s.id);
     if (!walked) {
       const cents = WALK_DAYS(s.acres) * FIELD_COSTS.walkDayCents;
@@ -73,7 +82,7 @@ export function guideAct({ runtime, snap, selection, station, onStake, onOpenRig
   const w = rigWell(ops);
   if (station === "oil") return { label: "Go to the rig", sub: "cap the well", run: onOpenRig };
   if (w && going(w.status)) return { label: "Go to the rig", run: onOpenRig };
-  if (station === "stake" && canStake(snap)) return { label: "Stake a well", sub: `${usd(COSTS.rigUp)}, then tap the spot`, run: onStake };
+  if (station === "stake" && canStake(snap)) return { label: "Stake a well", sub: `${usd(COSTS.rigUp)} · ${afterDerrick(ops)}`, run: onStake };
   return null;
 }
 
