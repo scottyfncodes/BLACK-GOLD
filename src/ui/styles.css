@@ -152,11 +152,32 @@ body {
 .section {
   display: block;
 }
-.map-hint {
+.map-hint-row {
   position: absolute;
-  left: 50%;
+  left: 10px;
+  right: 10px;
   top: 10px;
-  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.map-hint-cancel {
+  flex: none;
+  pointer-events: auto;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px var(--font-body);
+  cursor: pointer;
+}
+.map-hint {
+  display: flex;
+  align-items: center;
   margin: 0;
   padding: 6px 12px;
   background: var(--paper);
@@ -166,6 +187,14 @@ body {
   font-size: 14px;
   white-space: nowrap;
   pointer-events: none;
+}
+.map-hint-refused {
+  flex: 0 1 auto;
+  display: block;
+  max-width: 440px;
+  white-space: normal;
+  font-style: normal;
+  text-wrap: balance;
 }
 .outcome-why {
   margin: 4px 0 10px;
@@ -1686,6 +1715,12 @@ table.book tr.nocash td {
   margin: 0;
   align-self: center;
 }
+.nowrap {
+  white-space: nowrap;
+}
+.rig-row > .rig-lost {
+  grid-column: 1 / -1;
+}
 .casing-drive {
   margin-top: 14px;
   padding-top: 12px;
@@ -1813,8 +1848,13 @@ div.stop-at .button {
   font-variant-numeric: tabular-nums;
 }
 
+/* A dry hole has no spray to watch: its verdict comes at once. */
+.result.dry {
+  animation-delay: 0.6s;
+}
 @media (prefers-reduced-motion: reduce) {
   .result { animation-duration: 0.01s; animation-delay: 1s; }
+  .result.dry { animation-delay: 0.2s; }
 }
 
 @media (max-width: 720px) {

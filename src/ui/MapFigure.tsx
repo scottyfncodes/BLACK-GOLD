@@ -46,6 +46,9 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState<Pt | null>(null);
+  // Find the Fun P0: a stake refused (off the lease, off the surveys) says why on the map and stays ready to tap again.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  useEffect(() => setRefusal(null), [tool]);
   const view = useRef<MapView | null>(null);
   const cache = useRef<Cache | null>(null);
   const dirty = useRef(true);
@@ -263,6 +266,7 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
         const reason = !plan ? runtime.command("rig.spud", { x: km[0], y: km[1] })
           : "wait" in plan ? runtime.command("hire.wait", { x: km[0], y: km[1], depositCents: plan.depositCents })
           : runtime.command("hire.engage", { x: km[0], y: km[1], contractorId: plan.contractorId, depositCents: plan.depositCents });
+        if (reason) { setRefusal(reason); return; }
         latest.current.setTool("select");
         // Waiting in line stakes the spot; the rig is opened when one is hired.
         if (!reason && !(plan && "wait" in plan)) latest.current.onOpenRig();
@@ -338,7 +342,12 @@ export function MapFigure({ runtime, snap, selection, onSelect, tool, setTool, o
           data-testid="map"
           aria-label={`Map of ${JEFFERSON_1890.name}, 1890: the published survey with the company's notes in red. ${snap.knowledge.evidence.length} notes recorded.`}
         />
-        {hint && <p class="map-hint" role="status">{hint}</p>}
+        {hint && (
+          <div class="map-hint-row">
+            <p class={`map-hint${refusal ? " map-hint-refused" : ""}`} role="status" data-testid="map-hint">{refusal ? <>{refusal} <i>Tap again, or cancel.</i></> : hint}</p>
+            {tool === "stake" && <button type="button" class="map-hint-cancel" onClick={() => setTool("select")}>Cancel</button>}
+          </div>
+        )}
         {!hint && guide}
       </div>
       <figcaption><b>FIG. 1.</b> The prairie south of Beaumont. Print is the county survey; red is the company's own hand.</figcaption>

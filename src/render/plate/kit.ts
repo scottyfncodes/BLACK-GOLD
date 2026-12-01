@@ -90,11 +90,23 @@ export function belt(center: readonly Pt[], width: number, seed: number): Pt[] {
   return L.concat(R.reverse());
 }
 
+/**
+ * Even-odd point in polygon. The map's woodland stipple asks it thousands of times a render, so it reads the
+ * points by index and skips an edge on the y test before touching its x: the same answer as the plain form.
+ */
 export function inside(poly: readonly (readonly [number, number])[], x: number, y: number): boolean {
   let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i]!, [xj, yj] = poly[j]!;
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  const n = poly.length;
+  if (n === 0) return false;
+  let pj = poly[n - 1]!, yj = pj[1];
+  for (let i = 0; i < n; i++) {
+    const pi = poly[i]!, yi = pi[1];
+    if (yi > y !== yj > y) {
+      const xi = pi[0];
+      if (x < ((pj[0] - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    pj = pi;
+    yj = yi;
   }
   return c;
 }
