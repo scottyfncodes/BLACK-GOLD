@@ -136,3 +136,19 @@ test("holds frame rate while running at 16×", async ({ page }) => {
   );
   expect(fps).toBeGreaterThan(55);
 });
+
+test("has an app icon: the home-screen icon and the manifest's icons load at their stated sizes", async ({ page }) => {
+  const href = (rel: string) => page.locator(`link[rel="${rel}"]`).getAttribute("href");
+  const size = (src: string) => page.evaluate(async (u) => { const img = new Image(); img.src = u; await img.decode(); return `${img.naturalWidth}x${img.naturalHeight}`; }, src);
+  expect(await size((await href("apple-touch-icon"))!)).toBe("180x180");
+  expect(await size((await href("icon"))!)).toMatch(/^\d+x\d+$/);
+  const res = await page.request.get((await href("manifest"))!);
+  expect(res.ok()).toBe(true);
+  const manifest = (await res.json()) as { name: string; icons: { src: string; sizes: string; purpose: string }[] };
+  expect(manifest.name).toBe("BLACK GOLD");
+  expect(manifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
+  for (const icon of manifest.icons) {
+    const got = await size(icon.src);
+    if (icon.sizes !== "any") expect(got, icon.src).toBe(icon.sizes);
+  }
+});
