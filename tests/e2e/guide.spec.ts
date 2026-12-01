@@ -99,7 +99,7 @@ test("on desktop the card keeps to the road and the line; the notes beside it ca
   await page.goto("/");
   await newCampaign(page, SEED);
   await expect(page.getByTestId("road")).toBeVisible();
-  await expect(page.getByTestId("guide-text")).toHaveText("Send the party round a ringed hill.");
+  await expect(page.getByTestId("guide-text")).toHaveText("Send the party out to look.");
   await tapKm(page, CREST.x, CREST.y);
   await expect(page.getByRole("heading", { level: 2, name: "N. Bell Survey" })).toBeVisible();
   await expect(page.getByTestId("guide-act")).toBeHidden();
@@ -111,7 +111,7 @@ test("on a phone, one order sends the party round a hill, and the clock runs unt
   await page.goto("/");
   await newCampaign(page, SEED);
   const act = page.getByTestId("guide-act");
-  await expect(act).toContainText("Walk round Big Hill");
+  await expect(act).toContainText("Walk Big Hill");
   await expect(act).toContainText(/\d surveys · \d+ days · \$/);
   await act.click();
   await expect(page.getByTestId("guide-text")).toContainText("more to walk after it");

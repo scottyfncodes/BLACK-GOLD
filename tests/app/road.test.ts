@@ -88,7 +88,7 @@ describe("the road to first oil", () => {
 describe("the map card's line", () => {
   it("says the party is out while it is, instead of sending it out again", () => {
     const w = gameEngine.createWorld(SEED, CAMPAIGN_START);
-    expect(advice(w)).toMatch(/^Send the party round a ringed hill\./);
+    expect(advice(w)).toMatch(/^Send the party out to look\./);
     cmd(w, "fieldwork.walk", { surveyId: OSTRANDER });
     expect(advice(w)).toBe("The party is out on the G. Ostrander survey. Carry on until they ride back.");
     expect(firstSentence(advice(w))).toBe("The party is out on the G. Ostrander survey.");

@@ -430,6 +430,9 @@ body {
   flex: 0 0 auto;
   min-height: var(--tap);
   min-width: 112px;
+  /* Find the Fun step 3: a long action never squeezes the guide's line into more rows of the map. */
+  max-width: 50%;
+  white-space: nowrap;
   padding: 4px 14px;
   display: flex;
   flex-direction: column;
@@ -446,6 +449,8 @@ body {
   animation: guide-act-in 0.3s ease-out;
 }
 .guide-act small {
+  white-space: normal;
+  text-wrap: balance;
   font-size: 12px;
   font-style: italic;
   opacity: 0.9;

@@ -71,7 +71,7 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
     const leased = find("drill");
     if (leased) return `Stake a well on the ${surveyName(leased.surveyId)} lease. Put it on the flank of the rise rather than its crown.`;
     // Find the Fun step 3: look, then read what was seen, then put money into the ground.
-    if (!k.some((e) => e.kind === "walked")) return "Send the party round a ringed hill. They walk the land looking for what oil gives away: gas bubbling, sour springs, waxy dirt, a rise in the prairie.";
+    if (!k.some((e) => e.kind === "walked")) return "Send the party out to look. They walk the land round a ringed hill, looking for what oil gives away: gas bubbling, sour springs, waxy dirt, a rise in the prairie.";
     const signs = k.filter((e) => e.kind === "surfaceSign" && e.sign !== "mound");
     if (!signs.length) return "Send the party further round the hills. Gas and sour springs cluster where oil lies beneath, and nothing seen is not nothing there.";
     if (!signs.some((e) => "surveyId" in e && k.some((r) => r.kind === "reading" && r.surveyId === e.surveyId))) return "Have the geologist read the ground where the party saw signs. He says how deep the rock may lie, so the driller knows what he is aiming at.";

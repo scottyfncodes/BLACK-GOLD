@@ -89,7 +89,7 @@ export function guideAct({ runtime, snap, selection, station, onStake, onOpenRig
   if (station === "scout") {
     const r = nextRound(snap.print, snap.knowledge);
     if (!r) return null;
-    return { label: r.again ? `${r.hill.name} again` : r.further ? `Further round ${r.hill.name}` : `Walk round ${r.hill.name}`, sub: `${r.surveys.length} ${r.surveys.length === 1 ? "survey" : "surveys"} · ${r.days} days · ${roundCost(r.cents)}`, disabled: ops.cash * 100 < r.cents, run: () => runtime.command("fieldwork.expedition", { surveyIds: r.surveys.map((x) => x.id) }) };
+    return { label: r.again ? `${r.hill.name} again` : r.further ? `Beyond ${r.hill.name}` : `Walk ${r.hill.name}`, sub: `${r.surveys.length} ${r.surveys.length === 1 ? "survey" : "surveys"} · ${r.days} days · ${roundCost(r.cents)}`, disabled: ops.cash * 100 < r.cents, run: () => runtime.command("fieldwork.expedition", { surveyIds: r.surveys.map((x) => x.id) }) };
   }
   if (station === "read" || station === "lease") {
     const open = [...signSurveys(snap.knowledge)].filter((id) => !activeLease(ops.leases, id, snap.time) && !rivalHolder(ops.rush, id, snap.time));
@@ -99,7 +99,7 @@ export function guideAct({ runtime, snap, selection, station, onStake, onOpenRig
     const s = read ? SURVEYS.find((x) => x.id === read) : undefined;
     if (s) {
       const t = askingTerms(s, snap.print, publicNews(ops));
-      return { label: `Lease the ${s.name}`, sub: usd(t.askingCents / 100), disabled: ops.cash < t.askingCents / 100, run: () => runtime.command("lease.take", { surveyId: s.id, offer: "asking" }) };
+      return { label: "Lease it", sub: `the ${s.name} · ${usd(t.askingCents / 100)}`, disabled: ops.cash < t.askingCents / 100, run: () => runtime.command("lease.take", { surveyId: s.id, offer: "asking" }) };
     }
   }
 
