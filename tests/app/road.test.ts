@@ -90,6 +90,10 @@ describe("the map card's line", () => {
     expect(firstSentence("Choose a better spot on the N. Bell lease and drill again. More.")).toBe("Choose a better spot on the N. Bell lease and drill again.");
     expect(firstSentence("Signs found: lease it.")).toBe("Signs found:");
     expect(firstSentence("One line only.")).toBe("One line only.");
+    // A well's number is not the end of a sentence (Find the Fun: the card read "Pull the casing from the T. Byrd No.").
+    expect(firstSentence("Pull the casing from the T. Byrd No. 2 first: 3 days of rig time.")).toBe("Pull the casing from the T. Byrd No. 2 first:");
+    expect(firstSentence("The N. Bell No. 1 is plugged. Drill again.")).toBe("The N. Bell No. 1 is plugged.");
+    expect(keepInitials("the T. Byrd No. 2")).toBe("the T.\u00a0Byrd No.\u00a02");
   });
 
   it("keeps a survey's initials with its name", () => {

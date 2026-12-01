@@ -216,7 +216,8 @@ function drawRigAbove(ctx: CanvasRenderingContext2D, s: SceneState, inp: SceneIn
     ctx.font = `italic 14px ${FONT}`;
     ctx.fillStyle = INK.carmine;
     ctx.textAlign = "center";
-    ctx.fillText("rig builders at work", X, topY - 12);
+    // Held clear of the engine and the bull wheel while the derrick is still low.
+    ctx.fillText("rig builders at work", X, Math.min(topY - 12, base - H * 0.55));
     return;
   }
   // Crown block.

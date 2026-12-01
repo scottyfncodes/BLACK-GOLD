@@ -387,6 +387,8 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
     const wellsHere = snap.print.wells.filter((w) => insidePoly(s.poly, w.x, w.y));
     const leased = !!activeLease(snap.ops.leases, s.id, snap.time);
     const items = k.evidence.filter((e) => ("surveyId" in e && e.surveyId === s.id) || (e.kind === "wellRecord" && wellsHere.some((w) => w.id === e.wellId)));
+    // Find the Fun P0: a survey already walked is offered again plainly, not as the next thing to do.
+    const walked = k.evidence.some((e) => e.kind === "walked" && e.surveyId === s.id);
     return (
       <section class="notes-body" aria-labelledby="notes-h">
         <h2 id="notes-h">{s.name} Survey</h2>
@@ -410,7 +412,7 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
           ))}</p>
         )}
         <div class="acts">
-          <button type="button" class="button button-primary" data-testid="walk" disabled={!!task || snap.ops.cash * 100 < WALK_DAYS(s.acres) * FIELD_COSTS.walkDayCents} onClick={act("fieldwork.walk", { surveyId: s.id })}>Walk the ground<small>{days(WALK_DAYS(s.acres))} · {cost(WALK_DAYS(s.acres) * FIELD_COSTS.walkDayCents)}</small></button>
+          <button type="button" class={`button ${walked ? "" : "button-primary"}`} data-testid="walk" disabled={!!task || snap.ops.cash * 100 < WALK_DAYS(s.acres) * FIELD_COSTS.walkDayCents} onClick={act("fieldwork.walk", { surveyId: s.id })}>{walked ? "Walk it again" : "Walk the ground"}<small>{days(WALK_DAYS(s.acres))} · {cost(WALK_DAYS(s.acres) * FIELD_COSTS.walkDayCents)}</small></button>
           <button type="button" class="button" data-testid="gossip" disabled={!!task || snap.ops.cash * 100 < FIELD_COSTS.gossipCents} onClick={act("fieldwork.consult", { surveyId: s.id, who: "gossip" })}>Ask in Beaumont<small>{days(CONSULT_DAYS.gossip)} · {cost(FIELD_COSTS.gossipCents)}</small></button>
           <button type="button" class="button" data-testid="geologist" disabled={!!task || snap.ops.cash * 100 < FIELD_COSTS.geologistCents} onClick={act("fieldwork.consult", { surveyId: s.id, who: "geologist" })}>Send for a geologist<small>{days(CONSULT_DAYS.geologist)} · {cost(FIELD_COSTS.geologistCents)}, fee and fare</small></button>
         </div>

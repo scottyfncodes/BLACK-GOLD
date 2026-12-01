@@ -217,7 +217,7 @@ export class GameRuntime {
     this.milestone = null;
     this.speed = "paused";
     this.carry = 0;
-    this.setStatus(`New campaign started with seed ${seed}.`);
+    this.setStatus("A new campaign. The year is 1890.");
   }
 
   async saveManual(): Promise<void> {

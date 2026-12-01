@@ -86,11 +86,14 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   return `${lead}Wait for the month's end.`;
 }
 
-/** The first sentence of a line of advice, for the map's card. A survey's initial ("the N. Bell lease") does not end one. */
+/**
+ * The first sentence of a line of advice, for the map's card. A survey's initial ("the N. Bell lease") does not
+ * end one, nor does a well's number ("the T. Byrd No. 2").
+ */
 export function firstSentence(t: string): string {
-  const i = t.search(/(?<!(?:^|\s)[A-Z])[.:]\s/);
+  const i = t.search(/(?<!(?:^|\s)(?:[A-Z]|No))[.:]\s/);
   return i > 0 && i < t.length - 2 ? t.slice(0, i + 1) : t;
 }
 
-/** A survey's initials kept with its name ("G. Ostrander"), so a line never breaks between them. */
-export const keepInitials = (t: string) => t.replace(/(?<=(?:^|\s)[A-Z]\.) /g, "\u00a0");
+/** A survey's initials kept with its name ("G. Ostrander"), and a well's number with "No.", so a line never breaks between them. */
+export const keepInitials = (t: string) => t.replace(/(?<=(?:^|\s)(?:[A-Z]|No)\.) /g, "\u00a0");

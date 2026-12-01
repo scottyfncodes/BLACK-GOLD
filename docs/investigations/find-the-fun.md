@@ -51,7 +51,7 @@
    - Carry on (step 5.2 P1) works as designed: a 600 ft hole passes in about 15 real seconds.
    - The problem is not dead time. It is that a 30-day, $1,000 gamble resolves as a stack of modal prompts with no anticipation, no reveal and no story.
 4. **Failure is fast, total and mute.**
-   - After a dry hole on the phone, the rig view shows the scene and gauges but **no result and no next action without scrolling** (image 04).
+   - After a dry hole, the rig view shows the scene and gauges but **no result and no next action for 3.5 seconds** (image 04): the verdict card waited as long as it does for a gusher. *(Corrected in step 1: the audit first read this as the card sitting below the fold; it was the entrance delay.)*
    - What the hole taught is not shown.
    - The guide card's next step is cut mid-sentence: *"Pull the casing from the T. Byrd No."* [M]. The cause: `firstSentence()` treats "No." as a full stop [CODE `ui/advice.ts`].
 5. **The foundation is excellent, and nearly everything needed is already simulated.**
@@ -73,7 +73,7 @@
 | **F3** | Interrupts are technical (casing, driving, fishing: 9 of 11) and come every 1–4 real seconds | Design | [M] prompt log |
 | **F4** | Reading the ground is serial administration: 3 taps per errand, about 60–100 errands for informed play | Orchestration | [CODE] m7 informed profile |
 | **F5** | Payoffs are text: first sign, the reading, a show, the strike, the dry hole. The gusher's card covers it, and still offers "Pull the casing" | Presentation | [P] audit §3, §13; [M] |
-| **F6** | On the phone the dry-hole result and its actions are below the fold; what the hole taught is not shown | UI | [M] image 04 |
+| **F6** | A dry hole's verdict and its actions arrived only after the gusher's 3.5 s hold (first misread as below the fold); what the hole taught is not shown | UI | [M] image 04 |
 | **F7** | Information arrives before it matters. Opening screens show the well logs' "first water sand under the gravel", haul rates and royalty arithmetic. The desktop gives about 40% of the screen to an empty Fig. 2 | UI | [M] images 07, 08 |
 | **F8** | Standing orders exist but are buried in the crew sheet, default to "ask", and run on a monthly budget smaller than one bad hole | Design / UI | [CODE] `crew.ts:171`; [M] judgement arm |
 | **F9** | Five speed buttons on the clock bar. The newcomer used only Carry on; 1×/4×/16× matter only for hand drilling | UI | [M] |
@@ -240,7 +240,7 @@ A third, parallel knob would duplicate them, and the step 5.2 P2 work policies (
 | `find-the-fun/01-phone-opening.jpg` | Fresh save on an iPhone 13: title and clock bar around the map |
 | `02-phone-rig-controls.jpg` | The rig's controls and the reckoning: "No depth to aim at" |
 | `03-phone-casing-prompt.jpg` | The first interrupt, a casing question, at 135 ft |
-| `04-phone-dry-hole-no-actions.jpg` | Dry hole on the phone: no result or action in view |
+| `04-phone-dry-hole-no-actions.jpg` | Dry hole on the phone, within the verdict's 3.5 s delay: no result or action in view |
 | `05-desktop-drive-pipe-prompt.jpg` | "Drive head and clamps" on day 6 |
 | `06-desktop-stuck-sunday-no-clock.jpg` | Stuck on a Sunday at the rig: disabled fishing, no time control |
 | `07-desktop-first-survey-density.jpg` | First survey selection: leasing, haul rates and royalty before any evidence |
