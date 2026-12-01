@@ -61,7 +61,8 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   // Someone is out for the company: nothing comes of it until time runs.
   const task = knowledge.task;
   if (task) return task.kind === "walk"
-    ? `The party is out on the ${surveyName(task.surveyId)} survey. Carry on until they ride back.`
+    ? `The party is out on the ${surveyName(task.surveyId)} survey${task.then?.length ? `, ${task.then.length} more to walk after it` : ""}. Carry on until they ride back${task.then?.length ? " or find something" : ""}.`
+    : task.kind === "consult" && task.who === "geologist" ? `The geologist is reading the ${surveyName(task.surveyId)} survey. Carry on until his letter comes.`
     : "The company's errand is under way. Carry on until the answer comes back.";
 
   // Before the first well: how to find a place to drill.
@@ -69,8 +70,11 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
     const k = knowledge.evidence;
     const leased = find("drill");
     if (leased) return `Stake a well on the ${surveyName(leased.surveyId)} lease. Put it on the flank of the rise rather than its crown.`;
-    if (!k.some((e) => e.kind === "walked")) return "Tap the land by a ringed hill. Walk the ground there and look for gas bubbling, sour springs, a rise in the prairie.";
-    if (!k.some((e) => e.kind === "surfaceSign" && e.sign !== "mound")) return "Walk more land by the ringed hills. Gas and sour springs cluster where oil lies beneath.";
+    // Find the Fun step 3: look, then read what was seen, then put money into the ground.
+    if (!k.some((e) => e.kind === "walked")) return "Send the party out to look. They walk the land round a ringed hill, looking for what oil gives away: gas bubbling, sour springs, waxy dirt, a rise in the prairie.";
+    const signs = k.filter((e) => e.kind === "surfaceSign" && e.sign !== "mound");
+    if (!signs.length) return "Send the party further round the hills. Gas and sour springs cluster where oil lies beneath, and nothing seen is not nothing there.";
+    if (!signs.some((e) => "surveyId" in e && k.some((r) => r.kind === "reading" && r.surveyId === e.surveyId))) return "Have the geologist read the ground where the party saw signs. He says how deep the rock may lie, so the driller knows what he is aiming at.";
     return "Lease a ringed survey, where the party saw signs. Then stake a well there, on the flank of the rise rather than its crown.";
   }
 

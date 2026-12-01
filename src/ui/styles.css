@@ -224,12 +224,95 @@ body {
   border: 1px solid var(--ink);
   text-align: left;
 }
+/* Find the Fun step 3: a find, announced on the map's card above the road. */
+.found {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--paper-edge);
+  animation: found-in 0.45s ease both;
+}
+@keyframes found-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.found-text {
+  min-width: 0;
+}
+.found-title {
+  margin: 0;
+  color: var(--accent);
+  font-size: 16px;
+  line-height: 1.2;
+}
+.found-where {
+  color: var(--ink);
+}
+.found-how {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.found-x {
+  align-self: start;
+  width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: 22px var(--font-body);
+  cursor: pointer;
+}
+.sketch {
+  display: block;
+  flex: none;
+}
+.found-how .link {
+  font-style: normal;
+  font-size: 14px;
+  padding: 6px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .found { animation: none; }
+}
+/* The field book: every find, newest first. */
+.book-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.book-list li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--paper-edge);
+}
+.book-title {
+  margin: 0;
+  font-size: 16px;
+}
+.book-list li.is-telling .book-title {
+  color: var(--accent);
+}
+.book-text {
+  margin: 2px 0;
+  font-size: 15px;
+}
+.book-list .meta {
+  margin: 0;
+}
+
 .road {
   list-style: none;
   margin: 0 0 4px;
   padding: 0 0 5px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-bottom: 1px solid var(--paper-edge);
 }
 .road-stop {
@@ -347,6 +430,9 @@ body {
   flex: 0 0 auto;
   min-height: var(--tap);
   min-width: 112px;
+  /* Find the Fun step 3: a long action never squeezes the guide's line into more rows of the map. */
+  max-width: 50%;
+  white-space: nowrap;
   padding: 4px 14px;
   display: flex;
   flex-direction: column;
@@ -363,6 +449,8 @@ body {
   animation: guide-act-in 0.3s ease-out;
 }
 .guide-act small {
+  white-space: normal;
+  text-wrap: balance;
   font-size: 12px;
   font-style: italic;
   opacity: 0.9;

@@ -6,9 +6,10 @@
 import type { GameRuntime, Snapshot } from "../app/runtime";
 import type { Selection } from "../render/plate/map";
 import { SURVEYS } from "../content/geography/surveys";
-import { activeLease, askingTerms, COSTS, FIELD_COSTS, publicNews, rivalHolder, WALK_DAYS } from "../sim";
+import { activeLease, askingTerms, CONSULT_DAYS, COSTS, FIELD_COSTS, publicNews, rivalHolder, WALK_DAYS } from "../sim";
 import { rigWell } from "./rigWell";
-import { STATIONS, type Station } from "./road";
+import { readHere, signSurveys, STATIONS, type Station } from "./road";
+import { nextRound, roundCost } from "./expedition";
 
 export function Road({ station }: { station: Station }) {
   const at = STATIONS.findIndex((s) => s.id === station);
@@ -44,10 +45,13 @@ export function afterDerrick(ops: Snapshot["ops"]): string {
   return `then ${days} ${days === 1 ? "day" : "days"} of drilling`;
 }
 
-/** Whether the company can raise a derrick now (a lease to stand it on is the map's business). */
+/** Find the Fun step 3: the guide never pushes a derrick that leaves fewer days of drilling than this (the notes still allow it, and say what it leaves). */
+export const GUIDE_MIN_DAYS = 10;
+
+/** Whether the company can raise a derrick now and drill a fair way with it (a lease to stand it on is the map's business). */
 function canStake(snap: Snapshot): boolean {
   const w = rigWell(snap.ops);
-  return !(w && going(w.status)) && snap.ops.bank.rigOwned && !snap.ops.contract && !snap.ops.outcome.ended && snap.ops.cash >= COSTS.rigUp;
+  return !(w && going(w.status)) && snap.ops.bank.rigOwned && !snap.ops.contract && !snap.ops.outcome.ended && snap.ops.cash >= COSTS.rigUp + GUIDE_MIN_DAYS * snap.ops.dayRate;
 }
 
 /**
@@ -74,16 +78,42 @@ export function guideAct({ runtime, snap, selection, station, onStake, onOpenRig
     }
     // Lease where the party saw what the game's advice says oil gives away: gas, sour water, paraffin dirt.
     if (!signsOn(snap, s.id, { rise: false })) return null;
+    // Find the Fun step 3: read the ground before the money goes into it.
+    if (!readHere(snap.knowledge, s.id)) return geologist(runtime, snap, s.id);
     const t = askingTerms(s, snap.print, publicNews(ops));
     return { label: "Lease it", sub: usd(t.askingCents / 100), disabled: ops.cash < t.askingCents / 100, run: () => runtime.command("lease.take", { surveyId: s.id, offer: "asking" }) };
   }
   if (selection) return null;
+
+  // Find the Fun step 3: the next thing to find out, as one order, without first finding the right survey to tap.
+  if (station === "scout") {
+    const r = nextRound(snap.print, snap.knowledge);
+    if (!r) return null;
+    return { label: r.again ? `${r.hill.name} again` : r.further ? `Beyond ${r.hill.name}` : `Walk ${r.hill.name}`, sub: `${r.surveys.length} ${r.surveys.length === 1 ? "survey" : "surveys"} · ${r.days} days · ${roundCost(r.cents)}`, disabled: ops.cash * 100 < r.cents, run: () => runtime.command("fieldwork.expedition", { surveyIds: r.surveys.map((x) => x.id) }) };
+  }
+  if (station === "read" || station === "lease") {
+    const open = [...signSurveys(snap.knowledge)].filter((id) => !activeLease(ops.leases, id, snap.time) && !rivalHolder(ops.rush, id, snap.time));
+    const unread = open.find((id) => !readHere(snap.knowledge, id));
+    if (station === "read" && unread) return geologist(runtime, snap, unread);
+    const read = open.find((id) => readHere(snap.knowledge, id));
+    const s = read ? SURVEYS.find((x) => x.id === read) : undefined;
+    if (s) {
+      const t = askingTerms(s, snap.print, publicNews(ops));
+      return { label: "Lease it", sub: `the ${s.name} · ${usd(t.askingCents / 100)}`, disabled: ops.cash < t.askingCents / 100, run: () => runtime.command("lease.take", { surveyId: s.id, offer: "asking" }) };
+    }
+  }
 
   const w = rigWell(ops);
   if (station === "oil") return { label: "Go to the rig", sub: "cap the well", run: onOpenRig };
   if (w && going(w.status)) return { label: "Go to the rig", run: onOpenRig };
   if (station === "stake" && canStake(snap)) return { label: "Stake a well", sub: `${usd(COSTS.rigUp)} · ${afterDerrick(ops)}`, run: onStake };
   return null;
+}
+
+/** Send for the geologist to read a survey's ground: how deep the rock lies, if he can say. */
+function geologist(runtime: GameRuntime, snap: Snapshot, surveyId: string): GuideAct {
+  const name = SURVEYS.find((x) => x.id === surveyId)?.name ?? "";
+  return { label: "Ask the geologist", sub: `the ${name} · ${CONSULT_DAYS.geologist} days · $${FIELD_COSTS.geologistCents / 100}`, disabled: snap.ops.cash * 100 < FIELD_COSTS.geologistCents, run: () => runtime.command("fieldwork.consult", { surveyId, who: "geologist" }) };
 }
 
 /** Whether the company's party saw signs on this survey: gas, sour water, paraffin dirt, and (unless left out) a rise. */
@@ -101,11 +131,14 @@ interface CardProps {
   note?: string | null;
   act: GuideAct | null;
   onNotes: () => void;
+  /** Find the Fun step 3: a find just made, announced above the road. */
+  found?: preact.ComponentChildren;
 }
 
-export function GuideCard({ station, text, name, note, act, onNotes }: CardProps) {
+export function GuideCard({ station, text, name, note, act, onNotes, found }: CardProps) {
   return (
     <div class={`guide${station ? "" : " guide-plain"}${name ? " has-name" : ""}`} data-testid="map-cue">
+      {found}
       {station && <Road station={station} />}
       <div class="guide-row">
         {text && <p class="guide-text" data-testid="guide-text">{text}</p>}

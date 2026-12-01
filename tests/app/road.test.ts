@@ -26,7 +26,7 @@ const advice = (w: WorldState, opts?: { lead: boolean }) => nextStep({
 }, opts);
 
 describe("the road to first oil", () => {
-  it("walks scout, lease, stake, drill, and points the map at each stop's place", () => {
+  it("walks scout, read, lease, stake, drill, and points the map at each stop's place", () => {
     const w = gameEngine.createWorld(SEED, CAMPAIGN_START);
     const print = printedMap(SEED);
 
@@ -41,8 +41,16 @@ describe("the road to first oil", () => {
     expect(station(w)).toBe("scout");
     expect(targets(w).map((t) => t.label)).not.toContain("Big Hill");
 
-    // Lease: the party saw a sour spring; that survey is outlined.
+    // Read (Find the Fun step 3): the party saw a sour spring; that survey is outlined, and the geologist is next.
     walk(w, OSTRANDER);
+    expect(station(w)).toBe("read");
+    expect(targets(w)).toEqual([expect.objectContaining({ id: `survey:${OSTRANDER}`, label: "G. Ostrander" })]);
+    expect(advice(w)).toMatch(/^Have the geologist read the ground where the party saw signs\./);
+    cmd(w, "fieldwork.consult", { surveyId: OSTRANDER, who: "geologist" });
+    expect(station(w)).toBe("read");
+    gameEngine.advance(w, w.time + 7 * MINUTES_PER_DAY);
+
+    // Lease: read, the survey stays outlined.
     expect(station(w)).toBe("lease");
     expect(targets(w)).toEqual([expect.objectContaining({ id: `survey:${OSTRANDER}`, label: "G. Ostrander" })]);
 
@@ -80,7 +88,7 @@ describe("the road to first oil", () => {
 describe("the map card's line", () => {
   it("says the party is out while it is, instead of sending it out again", () => {
     const w = gameEngine.createWorld(SEED, CAMPAIGN_START);
-    expect(advice(w)).toMatch(/^Tap the land by a ringed hill\./);
+    expect(advice(w)).toMatch(/^Send the party out to look\./);
     cmd(w, "fieldwork.walk", { surveyId: OSTRANDER });
     expect(advice(w)).toBe("The party is out on the G. Ostrander survey. Carry on until they ride back.");
     expect(firstSentence(advice(w))).toBe("The party is out on the G. Ostrander survey.");

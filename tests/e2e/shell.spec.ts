@@ -14,7 +14,7 @@ test("opens on New Year's Day 1890, paused, on Plate I with the map and the road
   await expect(page.getByRole("heading", { name: "Jefferson County, Texas" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Map of Jefferson County/ })).toBeVisible();
   await expect(page.getByTestId("road")).toHaveAttribute("data-station", "scout");
-  await expect(page.getByTestId("guide-text")).toHaveText("Tap the land by a ringed hill.");
+  await expect(page.getByTestId("guide-text")).toHaveText("Send the party out to look.");
   // Nothing known yet, so nothing to draw a section from: the section and its tools wait.
   await expect(page.getByText("No line of section yet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Draw section" })).toHaveCount(0);

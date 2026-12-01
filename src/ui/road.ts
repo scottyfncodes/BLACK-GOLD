@@ -1,7 +1,8 @@
 /**
- * The road to first oil: the five stages every new company walks (scout the ground, lease it,
+ * The road to first oil: the stages every new company walks (scout the ground, read it, lease it,
  * stake a well, drill, bring the oil in), where the company stands on it, and what the map
- * should point at for that stage. Built from what the player can see (the printed map, the
+ * should point at for that stage. Find the Fun step 3 added "Read": a geologist's reading of
+ * ground where the party saw signs, before the money goes into a lease and a derrick. Built from what the player can see (the printed map, the
  * company's leases, wells and evidence), never from the ground's hidden truth.
  */
 import { SURVEYS, centroid, insidePoly } from "../content/geography/surveys";
@@ -10,10 +11,11 @@ import type { GuideTarget } from "../render/plate/guide";
 
 export type { GuideTarget };
 
-export type Station = "scout" | "lease" | "stake" | "drill" | "oil";
+export type Station = "scout" | "read" | "lease" | "stake" | "drill" | "oil";
 
 export const STATIONS: readonly { id: Station; name: string }[] = [
   { id: "scout", name: "Scout" },
+  { id: "read", name: "Read" },
   { id: "lease", name: "Lease" },
   { id: "stake", name: "Stake" },
   { id: "drill", name: "Drill" },
@@ -32,8 +34,19 @@ export function roadStation(ops: Ops, knowledge: Known, now: number): Station | 
   if (w?.status === "gusher" && w.outcome?.startsWith("OIL") && !ops.production.producers.some((p) => p.wellId === w.id)) return "oil";
   if ((w && going(w.status)) || ops.hire?.waiting) return "drill";
   if (ops.leases.leases.some((l) => l.status === "active" && l.expiresAt > now)) return "stake";
-  if (knowledge.evidence.some((e) => e.kind === "surfaceSign" && e.sign !== "mound")) return "lease";
+  const signs = signSurveys(knowledge);
+  if (signs.size) return [...signs].some((id) => readHere(knowledge, id)) ? "lease" : "read";
   return "scout";
+}
+
+/** Surveys where the company's own party saw what oil gives away: gas, sour water, waxy dirt. */
+export function signSurveys(knowledge: Known): Set<string> {
+  return new Set(knowledge.evidence.flatMap((e) => (e.kind === "surfaceSign" && e.sign !== "mound" && e.surveyId ? [e.surveyId] : [])));
+}
+
+/** A geologist has read this survey's ground: the reading names a depth, or says he sees none. */
+export function readHere(knowledge: Known, surveyId: string): boolean {
+  return knowledge.evidence.some((e) => e.kind === "reading" && e.surveyId === surveyId);
 }
 
 const surveyTarget = (id: string): GuideTarget | null => {
@@ -59,7 +72,7 @@ export function guideTargets(station: Station | null, ops: Pick<OperationsView, 
     const open = print.hills.filter((h) => { const s = SURVEYS.find((x) => insidePoly(x.poly, h.x, h.y)); return !s || !walked.has(s.id); });
     return open.length ? hills().filter((t) => open.some((h) => `hill:${h.id}` === t.id)) : hills();
   }
-  if (station === "lease") {
+  if (station === "read" || station === "lease") {
     const ids = new Set<string>();
     for (const e of knowledge.evidence) {
       if (e.kind !== "surfaceSign" || e.sign === "mound" || !e.surveyId) continue;

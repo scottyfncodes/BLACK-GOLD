@@ -16,6 +16,7 @@ import { firstSentence, keepInitials, nextStep } from "./advice";
 import { GuideCard, guideAct, signsOn } from "./Guide";
 import { guideTargets, roadStation } from "./road";
 import { SURVEYS } from "../content/geography/surveys";
+import { FieldBook, findOf, FoundSlip, type Find } from "./FieldBook";
 
 function useSnapshot(runtime: GameRuntime): Snapshot {
   const [snap, setSnap] = useState(runtime.snapshot());
@@ -109,8 +110,26 @@ export function App({ runtime }: { runtime: GameRuntime }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [booksOpen, setBooksOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
+  // Find the Fun step 3: the latest telling find (gas, a sour spring, the geologist's depth, a show in a settler's
+  // well), announced on the map's card until put aside. Finds already in a loaded world are not announced.
+  const [found, setFound] = useState<Find | null>(null);
+  const seen = useRef<{ seed: string; n: number } | null>(null);
+  useEffect(() => {
+    const ev = snap.knowledge.evidence;
+    const at = seen.current;
+    if (!at || at.seed !== snap.seed || ev.length < at.n) { seen.current = { seed: snap.seed, n: ev.length }; setFound(null); return; }
+    if (ev.length === at.n) return;
+    // The company's own holes are announced at the rig; the book keeps them.
+    const news = ev.slice(at.n).map(findOf).filter((f): f is Find => !!f && f.telling && f.sketch !== "account");
+    seen.current = { seed: snap.seed, n: ev.length };
+    if (news.length) setFound(news[news.length - 1]!);
+  }, [snap.rev, snap.seed]);
+  // The announcement gives way once the player moves on: time runs again, or something else is looked at.
+  useEffect(() => { if (snap.speed !== "paused") setFound(null); }, [snap.speed]);
   const openBooks = useCallback(() => setBooksOpen(true), []);
   const [selection, setSelection] = useState<Selection>(null);
+  useEffect(() => { setFound(null); }, [selection]);
   const onSelect = useCallback((s: Selection) => setSelection(s), []);
   const [tool, setToolState] = useState<Tool>("select");
   const [hirePlan, setHirePlan] = useState<HirePlan>(null);
@@ -135,7 +154,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (menuOpen || booksOpen || crewOpen || rigOpen || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+      if (menuOpen || booksOpen || crewOpen || bookOpen || rigOpen || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement) {
         if (e.key === " ") return;
       }
@@ -144,13 +163,13 @@ export function App({ runtime }: { runtime: GameRuntime }) {
         runtime.togglePause();
         return;
       }
-      if (e.key === "Escape") setSelection(null);
+      if (e.key === "Escape") { setSelection(null); setFound(null); }
       const match = SPEEDS.find((s) => s.key === e.key);
       if (match) runtime.setSpeed(match.speed);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [runtime, menuOpen, booksOpen, crewOpen, rigOpen]);
+  }, [runtime, menuOpen, booksOpen, crewOpen, bookOpen, rigOpen]);
 
   const sections = snap.knowledge.interp.sections;
   const line = selection?.kind === "section" ? sections.find((s) => s.id === selection.id) : sections[sections.length - 1];
@@ -175,13 +194,15 @@ export function App({ runtime }: { runtime: GameRuntime }) {
   // A survey walked with nothing that gives oil away: say so beside its name, so the player looks on.
   const walkedNote = selection?.kind !== "survey" || !snap.knowledge.evidence.some((e) => e.kind === "walked" && e.surveyId === selection.id) || signsOn(snap, selection.id, { rise: false }) ? null
     : signsOn(snap, selection.id) ? "a rise, no gas seen" : "walked: nothing seen";
+  const act = guideAct({ runtime, snap, selection, station, onStake: () => stake(), onOpenRig: openRig });
   const guide = ended && !named ? null : (
     <GuideCard
       station={station}
       text={ended ? null : keepInitials(firstSentence(nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" }, { lead: false })))}
       name={named && keepInitials(named)}
       note={walkedNote}
-      act={guideAct({ runtime, snap, selection, station, onStake: () => stake(), onOpenRig: openRig })}
+      act={act}
+      found={found && <FoundSlip find={found} onLook={found.surveyId ? () => { onSelect({ kind: "survey", id: found.surveyId! }); setFound(null); } : null} onBook={() => { setBookOpen(true); setFound(null); }} onClose={() => setFound(null)} />}
       onNotes={toNotes}
     />
   );
@@ -207,7 +228,7 @@ export function App({ runtime }: { runtime: GameRuntime }) {
       </div>
 
       <aside class="notes" aria-label="Field notes">
-        <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={() => stake()} onHire={stake} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} />
+        <FieldNotes runtime={runtime} snap={snap} selection={selection} onSelect={onSelect} onStake={() => stake()} onHire={stake} onOpenRig={openRig} onOpenBooks={openBooks} onOpenCrew={() => setCrewOpen(true)} onOpenBook={() => setBookOpen(true)} nextAct={selection ? null : act} />
       </aside>
 
       <footer class="clock" ref={clockRef}>
@@ -236,10 +257,11 @@ export function App({ runtime }: { runtime: GameRuntime }) {
       <CampaignMenu runtime={runtime} snap={snap} open={menuOpen} onClose={() => setMenuOpen(false)} />
       <Books runtime={runtime} snap={snap} open={booksOpen} onClose={() => setBooksOpen(false)} />
       <CrewSheet runtime={runtime} snap={snap} open={crewOpen} onClose={() => setCrewOpen(false)} />
+      <FieldBook runtime={runtime} snap={snap} open={bookOpen} onClose={() => setBookOpen(false)} onSelect={onSelect} />
     </div>
     {showRig && <RigView runtime={runtime} snap={snap} onClose={closeRig} />}
-    <AdviceSheet runtime={runtime} snap={snap} hidden={showRig || booksOpen || crewOpen || menuOpen} onOpenRig={openRig} />
-    <OfferSheet runtime={runtime} snap={snap} hidden={booksOpen || crewOpen || menuOpen} onOpenRig={openRig} />
+    <AdviceSheet runtime={runtime} snap={snap} hidden={showRig || booksOpen || crewOpen || bookOpen || menuOpen} onOpenRig={openRig} />
+    <OfferSheet runtime={runtime} snap={snap} hidden={booksOpen || crewOpen || bookOpen || menuOpen} onOpenRig={openRig} />
     <FirstOil runtime={runtime} snap={snap} />
     <CampaignOver runtime={runtime} snap={snap} />
     </>

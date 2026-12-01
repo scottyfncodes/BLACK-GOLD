@@ -18,7 +18,7 @@ test("on a phone the map says what to do next, and names the selection with a wa
   await page.goto("/");
   await newCampaign(page, SEED);
   const cue = page.getByTestId("map-cue");
-  await expect(cue).toContainText("Tap the land by a ringed hill.");
+  await expect(cue).toContainText("Send the party out to look.");
   // Above the fold and clear of the clock bar fixed at the foot of the screen, where the player is looking.
   const box = (await cue.boundingBox())!;
   const clock = (await page.locator("footer.clock").boundingBox())!;

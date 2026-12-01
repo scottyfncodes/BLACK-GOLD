@@ -334,12 +334,25 @@ export const fieldwork: System<Json> = {
       if (!task) return;
       st.task = null;
       let message: string;
-      if (task.kind === "walk") message = walk(ctx, task.surveyId);
+      let interrupt = true;
+      if (task.kind === "walk") {
+        const before = st.evidence.length;
+        message = walk(ctx, task.surveyId);
+        // Find the Fun step 3: an expedition walks on to its next survey the evening the last one is done. The
+        // clock stops for a find that matters (gas, a sour spring, waxy dirt) and when the party is home.
+        const next = task.then?.[0] ? SURVEYS.find((s) => s.id === task.then![0]) : undefined;
+        if (next) {
+          const rest = task.then!.slice(1);
+          startTask(ctx, { kind: "walk", surveyId: next.id, until: returnTime(ctx.now, WALK_DAYS(next.acres)), ...(rest.length ? { then: rest } : {}) }, next.acres);
+          interrupt = st.evidence.slice(before).some((e) => e.kind === "surfaceSign" && e.sign !== "mound");
+          message += ` The party rides on to the ${next.name} survey${rest.length ? `, ${rest.length} more after it` : ""}.`;
+        }
+      }
       else if (task.kind === "inquire") message = inquire(ctx, task.wellId);
       else if (task.kind === "beds") message = beds(ctx);
       else message = consult(ctx, task.surveyId, task.who);
       const { day, month } = toCalendar(ctx.now);
-      ctx.emit({ type: "fieldwork.report", severity: "notice", interrupt: true, data: { message, day, month } });
+      ctx.emit({ type: "fieldwork.report", severity: interrupt ? "notice" : "info", interrupt, data: { message, day, month } });
     },
   },
   commands: {
@@ -348,6 +361,20 @@ export const fieldwork: System<Json> = {
       const survey = SURVEYS.find((s) => s.id === (c.payload as { surveyId?: string })?.surveyId);
       if (!survey) throw new CommandRejected("No such survey.");
       startTask(ctx, { kind: "walk", surveyId: survey.id, until: returnTime(ctx.now, WALK_DAYS(survey.acres)) }, survey.acres);
+    },
+    /**
+     * Find the Fun step 3: send the party round several surveys in one order, walked one after another,
+     * each paid and recorded exactly as a single walk is. Up to twelve, each once.
+     */
+    "fieldwork.expedition"(ctx, c: Command) {
+      busy(ctx);
+      const ids = (c.payload as { surveyIds?: unknown })?.surveyIds;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > 12 || !ids.every((id) => typeof id === "string")) throw new CommandRejected("Name the surveys for the party to walk, up to twelve.");
+      if (new Set(ids).size !== ids.length) throw new CommandRejected("Name each survey once.");
+      const surveys = ids.map((id) => SURVEYS.find((s) => s.id === id));
+      if (surveys.some((s) => !s)) throw new CommandRejected("No such survey.");
+      const [first, ...rest] = surveys as (typeof SURVEYS)[number][];
+      startTask(ctx, { kind: "walk", surveyId: first!.id, until: returnTime(ctx.now, WALK_DAYS(first!.acres)), ...(rest.length ? { then: rest.map((s) => s.id) } : {}) }, first!.acres);
     },
     "fieldwork.inquire"(ctx, c: Command) {
       busy(ctx);
