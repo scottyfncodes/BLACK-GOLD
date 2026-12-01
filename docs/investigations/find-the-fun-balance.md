@@ -239,3 +239,29 @@ node tools/analysis/balance-report.mjs detail runs/NAME.jsonl                   
 node tools/analysis/balance-holes.cjs runs/NAME.jsonl                           # per-hole view
 node tools/analysis/m7-compare.mjs runs/base.jsonl runs/NAME.jsonl             # paired tests
 ```
+
+## 10. Verification after the approved change (1 Dec 2026)
+**Change:** contract work is offered until the company holds a real attempt, a derrick and 70 days of rig time ($1,190 at $12 a day; `REAL_ATTEMPT_DAYS` in `recovery.ts`). Before, the line was the fifteen-day minimum, $530. Contract pay, contract length and the fifteen-day minimum to drill are unchanged.
+
+**Runs:** `balance.harness.ts` on the changed build, against the base run above. Same 240 worlds; the sim's own threshold is used, with no `CONTRACT_UNTIL` switch.
+
+| Run | Profile | Producing in 3 y | Worlds +/− vs base | Contract months (mean) | Holes a campaign |
+|---|---|---|---|---|---|
+| Default play | blind | 2.5% | +0 / −0 | 1.5 | 3.2 |
+| | informed | 14.6% | +1 / −0 | 2.3 | 2.8 |
+| | disciplined | 17.1% | +0 / −0 | 1.3 | 2.1 |
+| | omniscient | 47.9% | +1 / −0 | 0.6 | 2.1 |
+| Prudent informed/disciplined (`RESERVE=1200`) | informed | **18.8%** | **+11 / −0** | 18.0 | 4.9 |
+| | disciplined | **21.7%** | **+11 / −0** | 8.0 | 2.8 |
+| Prudent blind/omniscient | blind | 7.5% | +12 / −0 | 22.6 | 6.7 |
+| | omniscient | 59.2% | +28 / −0 | 7.5 | 3.0 |
+
+**Reading:**
+- **It matches the simulated lever.** The $1,200 lever (§5) predicted 19.6 / 21.7; the build gives 18.8 / 21.7, since its threshold is $1,190 rather than $1,200.
+- **No world loses.** In every run the changed build loses no producing world against the base.
+- **Careless play is not rescued.** Default blind play stays at 2.5%. The change helps only a company that chooses to build up money before drilling again.
+- **Contract work funds drilling rather than replacing it.**
+  - Prudent informed companies drill 4.9 holes against 2.8.
+  - A contract month nets $250 ($400 pay less $150 wages), against hundreds of dollars a month from a producing well.
+  - The cost is time: a careful company that keeps failing spends many months on contract work (18.0 on average for informed play) and ends solvent without oil. That is a different failure, not success.
+- **Open (not changed):** finite contract supply, which §6 recommends if contract work comes to dominate in human play. The human playtest should watch for it.
