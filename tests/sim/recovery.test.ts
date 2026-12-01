@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMPAIGN_START, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, gameEngine, IDLE_WARN_TICKS, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, TICK_MINUTES, toCalendar, type WorldState } from "../../src/sim";
+import { CAMPAIGN_START, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, contractOffered, MIN_ATTEMPT_DAYS, REAL_ATTEMPT_DAYS, gameEngine, IDLE_WARN_TICKS, MINUTES_PER_DAY, operationsOf, positionOf, printedMap, recoveryPaths, TICK_MINUTES, toCalendar, type WorldState } from "../../src/sim";
 import { canonicalJson } from "../../src/sim/core/hash";
 import { isRestDay } from "../../src/sim/drilling/pace";
 import { balance, post } from "../../src/sim/company/ledger";
@@ -165,6 +165,18 @@ describe("recovery after a failed well", () => {
     expect(r.interrupted).toBe(true);
     expect(ops(w).contract).toBeNull();
     expect(ops(w).cash).toBe(before - CONTRACT_WAGES + CONTRACT_PAY);
+  });
+
+  it("contract work stays open until the company holds a real attempt, not just a token hole (Find the Fun balance)", () => {
+    const base = { derrickCents: 35_000, dayCents: 1_200 };
+    // $1,189 is short of a derrick and seventy days at $12 ($1,190): contract work is still open.
+    expect(contractOffered({ ...base, cashCents: 118_900 })).toBe(true);
+    expect(contractOffered({ ...base, cashCents: 119_000 })).toBe(false);
+    // The old line, $530, no longer closes it: a company with $800 may take a month's contract to build up.
+    expect(contractOffered({ ...base, cashCents: 80_000 })).toBe(true);
+    expect(REAL_ATTEMPT_DAYS).toBeGreaterThan(MIN_ATTEMPT_DAYS);
+    // A dearer driller raises the line with him.
+    expect(contractOffered({ ...base, dayCents: 1_500, cashCents: 119_000 })).toBe(true);
   });
 
   it("borrowing to the limit and spending it ends the campaign, says so, and refuses further commands", () => {

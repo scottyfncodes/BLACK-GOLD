@@ -81,8 +81,10 @@ export function nextStep({ ops, paths, knowledge, formatDate, surveyName }: Advi
   const lead = !withLead ? "" : w?.status === "dry" ? "A dry hole still teaches you the ground. " : w?.status === "gusher" ? "Gas has no buyer in 1890. " : "";
   const drill = find("drill"), lease = find("leaseAndDrill"), contract = find("contract"), rig = find("buyRig"), pull = find("pull");
   if (pull && !drill) return `${lead}Pull the casing from the ${w?.name ?? "old hole"} first: ${Math.round(pull.costCents / (ops.dayRate * 100))} days of rig time, about ${usd(pull.valueCents)} back${borrowing(pull.borrowCents)}.`;
-  if (drill) return `${lead}Choose a better spot on the ${surveyName(drill.surveyId)} lease and drill again${borrowing(drill.borrowCents)}.`;
-  if (lease) return `${lead}Lease better ground (from ${usd(lease.leaseCents)}) and drill again${borrowing(lease.borrowCents)}.`;
+  // Find the Fun balance: between a token hole and a real attempt, contract work is open too; say so.
+  const save = contract ? ` Or take a month's contract work with the rig first (the books), to build up the money for a real attempt.` : "";
+  if (drill) return `${lead}Choose a better spot on the ${surveyName(drill.surveyId)} lease and drill again${borrowing(drill.borrowCents)}.${save}`;
+  if (lease) return `${lead}Lease better ground (from ${usd(lease.leaseCents)}) and drill again${borrowing(lease.borrowCents)}.${save}`;
   if (contract) return `${lead}There is not enough money for another well. Take a contract with the rig (the books): $${CONTRACT_WAGES} for the crew now, $${CONTRACT_PAY} in ${CONTRACT_DAYS} days${contract.borrowCents ? `, borrowing ${usd(contract.borrowCents)} for the wages` : ""}.`;
   const hire = find("hire");
   if (hire && !contract && !rig) return `${lead}${hire.leaseCents ? `Lease ground (from ${usd(hire.leaseCents)}) and hire` : `Hire`} a contractor's rig for the ${surveyName(hire.surveyId)} survey (its field notes)${borrowing(hire.borrowCents)}.`;

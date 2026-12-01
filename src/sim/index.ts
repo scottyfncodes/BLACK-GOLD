@@ -26,7 +26,7 @@ export { WALK_DAYS, CONSULT_DAYS, INQUIRE_DAYS, BEDS_DAYS, FIELD_COSTS, errandCo
 export { GEOLOGY_VERSION, GEOLOGY_VERSIONS, useGeologyVersion } from "./geology/truth/model";
 export { MIGRATIONS, worldProblem, type Migration } from "./migrations";
 export { ACCRUAL_UNITS, creditLimitCents, collateralCents, netPerBarrelCents, OIL_ADVANCE, RIG_ADVANCE, RIG_BOOK, RIG_RESALE, RATE_PERCENT, BORROW_STEP_CENTS, USED_RIG_PRICE, STRIKES_TO_FORECLOSE, type BankState } from "./company/bank";
-export { attemptCents, contractOffered, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, MIN_ATTEMPT_DAYS, recoveryPaths, type Position, type RecoveryPath } from "./company/recovery";
+export { attemptCents, contractOffered, CONTRACT_DAYS, CONTRACT_PAY, CONTRACT_WAGES, MIN_ATTEMPT_DAYS, REAL_ATTEMPT_DAYS, recoveryPaths, type Position, type RecoveryPath } from "./company/recovery";
 export { DRIVE, DRIVE_ALLOWANCE_FT, drivePipeCents, MAX_STRINGS, MIN_STRING_FT, PIPE, pullDays, SALVAGE, salvageFraction, stringCostCents, waterCut, type CasingString, type DriveJob, type StringObserved } from "./company/casing";
 export { CREW_DAY_CENTS, dayRateCents, TEMPERAMENTS, type Crew, type Driller, type DrillerNote, type DrillerRecord, type Orders, type Recommendation, type RecommendationKind, type Temperament } from "./company/crew";
 export { CAP_COST, HAUL_LIMIT_BBL, OIL_PRICES, oilPriceCents, HAULING_CENTS, type MonthAccount, type Producer, type ProductionBook } from "./company/production";

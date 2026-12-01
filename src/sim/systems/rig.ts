@@ -2269,7 +2269,7 @@ export const rig: System<Json> = {
       if (rigJob(st).kind === "own") throw new CommandRejected("The rig is busy on the company's own well.");
       if (pulling(st)) throw new CommandRejected("The rig is pulling casing from the last hole.");
       const p = positionOf(st, ctx.seed, ctx.now);
-      if (!contractOffered(p)) throw new CommandRejected("Contract work is for lean times. With money for a well of your own, drill it.");
+      if (!contractOffered(p)) throw new CommandRejected("Contract work is for lean times. With money for a real attempt of your own, drill it.");
       if (available(st) < dollarsToCents(CONTRACT_WAGES)) throw new CommandRejected(`The crew's wages and fuel for the month come to $${CONTRACT_WAGES}, paid before the rig moves.`);
       pay(st.ledger, ctx.now, "operating", `Crew wages and fuel for a month's contract drilling`, "operating", dollarsToCents(CONTRACT_WAGES));
       st.contract = { until: nextMidnight(ctx.now) + (CONTRACT_DAYS - 1) * MINUTES_PER_DAY };

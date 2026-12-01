@@ -18,6 +18,15 @@ export const CONTRACT_WAGES = 150;
 export const CONTRACT_PAY = 400;
 /** The least a fresh attempt needs: a derrick and fifteen days of rig time. */
 export const MIN_ATTEMPT_DAYS = 15;
+/**
+ * Find the Fun balance (approved 1 Dec 2026): a real attempt, a derrick and seventy days of rig time ($1,190 at
+ * the usual $12 a day, about 1,700 ft at the usual pace). Contract work is open to the company until it holds
+ * that much, so a careful company can earn its way to a second hole worth drilling instead of a token one.
+ * [G] a recalibration of the existing threshold (it was the fifteen-day minimum, $530), measured in
+ * docs/investigations/find-the-fun-balance.md; [D] oil drillers took contract work between ventures
+ * (docs/research/contracting-1876-1903.md). The pay and the month stay as they were.
+ */
+export const REAL_ATTEMPT_DAYS = 70;
 
 export type RecoveryPath =
   | { kind: "producing" }
@@ -65,8 +74,8 @@ const borrowFor = (needCents: number, cashCents: number) => Math.max(0, Math.cei
 /** The cost of a fresh attempt on land already held: a derrick and fifteen days. */
 export const attemptCents = (p: Pick<Position, "derrickCents" | "dayCents">) => p.derrickCents + MIN_ATTEMPT_DAYS * p.dayCents;
 
-/** Contract work is for lean times: the company takes it while it cannot afford a well of its own. */
-export const contractOffered = (p: Pick<Position, "cashCents" | "derrickCents" | "dayCents">) => p.cashCents < attemptCents(p);
+/** Contract work is for lean times: the company takes it while it cannot afford a real attempt of its own. */
+export const contractOffered = (p: Pick<Position, "cashCents" | "derrickCents" | "dayCents">) => p.cashCents < p.derrickCents + REAL_ATTEMPT_DAYS * p.dayCents;
 
 export function recoveryPaths(p: Position): RecoveryPath[] {
   const out: RecoveryPath[] = [];
