@@ -34,6 +34,8 @@ const state = () => page.evaluate(() => {
     pending: p && { kind: p.kind, text: p.text, cost: p.costCents },
     hills: s.print.hills.map((h) => ({ name: h.name, x: h.x, y: h.y, r: h.radius })),
     evidence: s.knowledge.evidence.map((e) => e.kind),
+    // Where the party saw signs on land the company now holds: a newcomer stakes by the red mark.
+    signsOnLeases: s.knowledge.evidence.filter((e) => e.kind === "surfaceSign" && e.sign !== "mound" && s.ops.leases.leases.some((l) => l.status === "active" && l.surveyId === e.surveyId)).map((e) => ({ x: e.x, y: e.y })),
     date: new Date(Date.UTC(1890, 0, 1) + s.time * 60_000).toISOString().slice(0, 10),
   };
 });
@@ -86,6 +88,7 @@ while (now() < Number(seconds)) {
     prompts.push({ t: now(), date: s.date, depth: s.well?.depth, ...s.pending });
     await shot(`advice-${s.pending.kind}`);
     if (s.pending.kind === "decide" && decides++ === 0) await tap(page.getByTestId("advice-no"), "advice: drill on");
+    else if (!(await enabled(page.getByTestId("advice-yes")))) await tap(page.getByTestId("advice-no"), `advice: cannot pay for ${s.pending.kind}, decline`);
     else await tap(page.getByTestId("advice-yes"), `advice: accept ${s.pending.kind}`);
     continue;
   }
@@ -114,7 +117,7 @@ while (now() < Number(seconds)) {
   let act = page.getByTestId("guide-act");
   if (!(await enabled(act))) {
     const heading = await page.locator("#notes-h").textContent({ timeout: 200 }).catch(() => null);
-    for (const id of ["walk", "lease-asking", "stake", "to-rig"]) {
+    for (const id of ["next-act", "walk", "lease-asking", "stake", "to-rig"]) {
       const b = page.getByTestId(id).first();
       if (id === "walk" && walkedHere.has(heading)) continue;
       if (await enabled(b)) { act = b; break; }
@@ -124,10 +127,12 @@ while (now() < Number(seconds)) {
     const label = (await act.textContent()).trim();
     if (/^Walk/.test(label)) walkedHere.add(await page.locator("#notes-h").textContent({ timeout: 200 }).catch(() => null));
     await tap(act, `screen: ${label}`);
-    if (/^Stake/.test(label) && lastPlace) {
+    if (/^Stake/.test(label) && (lastPlace || s.signsOnLeases.length)) {
       const o = [[0.5, 0], [0, 0.5], [-0.5, 0], [0, -0.5], [0.3, 0.3], [0.15, 0]][stakeTry++ % 6];
       await page.waitForTimeout(300);
-      await tapKm(lastPlace.x + o[0] * lastPlace.r, lastPlace.y + o[1] * lastPlace.r);
+      const sign = s.signsOnLeases.at(-1);
+      if (sign) await tapKm(sign.x + o[0] * 0.1, sign.y + o[1] * 0.1);
+      else await tapKm(lastPlace.x + o[0] * lastPlace.r, lastPlace.y + o[1] * lastPlace.r);
       await page.waitForTimeout(400);
       await record("tap the spot for the derrick");
     }
@@ -135,7 +140,7 @@ while (now() < Number(seconds)) {
   }
 
   const guide = (await page.getByTestId("guide-text").textContent({ timeout: 200 }).catch(() => "")) ?? "";
-  if (/Tap the land|Walk more land|Lease a ringed survey/.test(guide) && !s.task) {
+  if (/Tap the land|Walk more land|Send the party|Lease a ringed survey/.test(guide) && !s.task) {
     if (!places.length) for (const ring of [0, 0.7, 1.4, 2.1]) for (const h of s.hills) for (let k = 0; k < (ring ? 8 : 1); k++) {
       const a = (k * Math.PI) / 4;
       places.push({ ...h, x: h.x + Math.cos(a) * ring * h.r, y: h.y + Math.sin(a) * ring * h.r });

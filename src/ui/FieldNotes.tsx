@@ -7,7 +7,7 @@ import { GroundReading, HoleAccount, RiseCase, riseOf } from "./Ground";
 import type { Selection } from "../render/plate/map";
 import { nextStep } from "./advice";
 import { rigWell } from "./rigWell";
-import { afterDerrick } from "./Guide";
+import { afterDerrick, type GuideAct } from "./Guide";
 import { ContractingBlock } from "./Contracting";
 import { useState } from "preact/hooks";
 import type { HirePlan } from "./MapFigure";
@@ -23,6 +23,9 @@ interface Props {
   onOpenRig: () => void;
   onOpenBooks: () => void;
   onOpenCrew: () => void;
+  onOpenBook?: () => void;
+  /** Find the Fun step 3: the guide's next action (an expedition, the geologist, a lease), offered here too. */
+  nextAct?: GuideAct | null;
 }
 
 const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx"];
@@ -356,7 +359,7 @@ function FieldNews({ snap, limit = 5 }: { snap: Snapshot; limit?: number }) {
 
 const memoryWord = (m: number) => (m > 0.85 ? "remembers well" : m > 0.7 ? "fair memory" : "hazy memory");
 
-export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire, onOpenRig, onOpenBooks, onOpenCrew }: Props) {
+export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire, onOpenRig, onOpenBooks, onOpenCrew, onOpenBook, nextAct = null }: Props) {
   const k = snap.knowledge;
   const task = k.task;
   const act = (type: string, payload: Record<string, string>) => () => runtime.command(type, payload);
@@ -521,9 +524,15 @@ export function FieldNotes({ runtime, snap, selection, onSelect, onStake, onHire
         <p>You have <b>{dollars(snap.ops.cash)}</b>{snap.ops.debt > 0 ? <> and owe the bank <b>{dollars(Math.ceil(snap.ops.debt))}</b></> : null}, {snap.ops.bank.rigOwned ? (snap.ops.contract ? "a rig out on contract" : "one rig") : "no rig"} and a driller. Every day of drilling costs ${snap.ops.dayRate % 1 ? snap.ops.dayRate.toFixed(2) : snap.ops.dayRate}, and raising a derrick costs {dollars(COSTS.rigUp)}.</p>
         <ReckoningLine snap={snap} />
         <p class="goal-next" data-testid="next"><b>Next:</b> {nextStep({ ops: snap.ops, paths: snap.paths, knowledge: snap.knowledge, formatDate: (t) => formatDate(t), surveyName: (id) => SURVEYS.find((x) => x.id === id)?.name ?? "" })}</p>
+        {nextAct && (
+          <div class="acts">
+            <button type="button" class="button button-primary" data-testid="next-act" disabled={nextAct.disabled} onClick={nextAct.run}>{nextAct.label}{nextAct.sub && <small>{nextAct.sub}</small>}</button>
+          </div>
+        )}
         <div class="acts">
           <button type="button" class="button button-quiet" data-testid="open-books" onClick={onOpenBooks}>The books and the bank</button>
           <button type="button" class="button button-quiet" data-testid="open-crew" onClick={onOpenCrew}>The driller and the crew</button>
+          {onOpenBook && <button type="button" class="button button-quiet" data-testid="open-book" onClick={onOpenBook}>The field book</button>}
         </div>
       </div>
       {busy}

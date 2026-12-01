@@ -242,7 +242,11 @@ export interface KnowledgeState {
 }
 
 export type FieldTask =
-  | { kind: "walk"; surveyId: string; until: GameTime }
+  /**
+   * Find the Fun step 3: an expedition is a walk with the surveys still to walk after this one (`then`).
+   * Optional, so saves made before it load unchanged.
+   */
+  | { kind: "walk"; surveyId: string; until: GameTime; then?: string[] }
   | { kind: "inquire"; wellId: string; until: GameTime }
   | { kind: "consult"; surveyId: string; who: "geologist" | "gossip"; until: GameTime }
   | { kind: "beds"; until: GameTime };

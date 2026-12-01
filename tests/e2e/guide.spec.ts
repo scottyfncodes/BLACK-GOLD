@@ -38,12 +38,20 @@ test("on a phone, the road to a first well is walked from the map's card alone",
   await expect(act).toHaveCount(0);
   await expect(road).toHaveAttribute("data-station", "scout");
 
-  // Gas or sour water: the road moves on to Lease, and the card offers it.
+  // Gas or sour water: the road moves on to Read, and the card sends for the geologist (Find the Fun step 3).
   await page.keyboard.press("Escape");
   await tapKm(page, OSTRANDER.x, OSTRANDER.y);
   await act.click(); // Walk it
   await act.click(); // Carry on
   await partyBack(page);
+  await expect(road).toHaveAttribute("data-station", "read");
+  await expect(act).toContainText("Ask the geologist");
+  await act.click();
+  await expect(act).toContainText("Carry on");
+  await act.click();
+  await partyBack(page);
+
+  // Read: the road moves on to Lease, and the card offers it.
   await expect(road).toHaveAttribute("data-station", "lease");
   await expect(act).toContainText("Lease it");
   await act.click();
@@ -91,9 +99,29 @@ test("on desktop the card keeps to the road and the line; the notes beside it ca
   await page.goto("/");
   await newCampaign(page, SEED);
   await expect(page.getByTestId("road")).toBeVisible();
-  await expect(page.getByTestId("guide-text")).toHaveText("Tap the land by a ringed hill.");
+  await expect(page.getByTestId("guide-text")).toHaveText("Send the party round a ringed hill.");
   await tapKm(page, CREST.x, CREST.y);
   await expect(page.getByRole("heading", { level: 2, name: "N. Bell Survey" })).toBeVisible();
   await expect(page.getByTestId("guide-act")).toBeHidden();
   await expect(page.getByTestId("guide-text")).toBeVisible();
+});
+
+test("on a phone, one order sends the party round a hill, and the clock runs until they find something or come home", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "on desktop the same order stands in the notes beside the map");
+  await page.goto("/");
+  await newCampaign(page, SEED);
+  const act = page.getByTestId("guide-act");
+  await expect(act).toContainText("Walk round Big Hill");
+  await expect(act).toContainText(/\d surveys · \d+ days · \$/);
+  await act.click();
+  await expect(page.getByTestId("guide-text")).toContainText("more to walk after it");
+  // Carry on until a find that matters stops the clock, or the party is home.
+  for (let k = 0; k < 8; k++) {
+    const task = await page.evaluate(() => (window as unknown as { blackGold: Runtime }).blackGold.snapshot().knowledge.task);
+    if (!task) break;
+    await page.getByRole("radio", { name: "Carry on" }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { blackGold: { snapshot(): { speed: string } } }).blackGold.snapshot().speed), { timeout: 15_000 }).toBe("paused");
+  }
+  const walked = await page.evaluate(() => (window as unknown as { blackGold: { snapshot(): { knowledge: { evidence: { kind: string }[] } } } }).blackGold.snapshot().knowledge.evidence.filter((e) => e.kind === "walked").length);
+  expect(walked).toBeGreaterThan(1);
 });

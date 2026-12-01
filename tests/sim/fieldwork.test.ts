@@ -94,4 +94,54 @@ describe("fieldwork", () => {
     const tooShort = run(w, "interp.section.add", { a: [10, 12], b: [10.1, 12] });
     expect(tooShort.events[0]!.type).toBe("command.rejected");
   });
+
+  // Find the Fun step 3: an expedition is a run of ordinary walks, one after another.
+  describe("expeditions", () => {
+    const cashOf = (w: WorldState) => (w.systems.operations as unknown as { ledger: { balances: Record<string, number> } }).ledger.balances.cash!;
+    const fieldSpend = (w: WorldState) => (w.systems.operations as unknown as { ledger: { entries: { category: string }[] } }).ledger.entries.filter((e) => e.category === "fieldwork").length;
+
+    it("walks every survey named, in order, each paid and recorded as a single walk is, and stops for finds and the return", () => {
+      const w = gameEngine.createWorld(SEED, CAMPAIGN_START);
+      const ids = SURVEYS.slice(0, 5).map((s) => s.id);
+      const cash = cashOf(w);
+      run(w, "fieldwork.expedition", { surveyIds: ids });
+      expect(knowledgeOf(w).task).toMatchObject({ kind: "walk", surveyId: ids[0], then: ids.slice(1) });
+      // Each stop of the clock is a find that matters (gas, a sour spring, waxy dirt), or the party home.
+      let stops = 0;
+      for (let k = 0; k < 10 && knowledgeOf(w).task; k++) {
+        const before = knowledgeOf(w).evidence.length;
+        const r = untilReport(w);
+        if (!r.interrupted) continue;
+        stops++;
+        const found = knowledgeOf(w).evidence.slice(before).some((e) => e.kind === "surfaceSign" && e.sign !== "mound");
+        expect(found || knowledgeOf(w).task === null).toBe(true);
+      }
+      expect(stops).toBeGreaterThanOrEqual(1);
+      const walked = knowledgeOf(w).evidence.filter((e) => e.kind === "walked").map((e) => (e as { surveyId: string }).surveyId);
+      expect(walked).toEqual(ids);
+      expect(knowledgeOf(w).task).toBeNull();
+      // Paid leg by leg, as five walks would be.
+      expect(fieldSpend(w)).toBe(5);
+      const days = SURVEYS.slice(0, 5).reduce((a, s) => a + (s.acres < 450 ? 1 : s.acres < 800 ? 2 : 3), 0);
+      expect(cash - cashOf(w)).toBe(days * 50);
+    });
+
+    it("refuses an empty order, an unknown survey, a survey named twice, more than twelve, and a party already out", () => {
+      const w = gameEngine.createWorld(SEED, CAMPAIGN_START);
+      for (const bad of [[], ["nowhere"], [SURVEYS[0]!.id, SURVEYS[0]!.id], SURVEYS.slice(0, 13).map((s) => s.id)]) {
+        expect(run(w, "fieldwork.expedition", { surveyIds: bad }).events[0]!.type).toBe("command.rejected");
+      }
+      run(w, "fieldwork.walk", { surveyId: SURVEYS[0]!.id });
+      expect(run(w, "fieldwork.expedition", { surveyIds: [SURVEYS[1]!.id] }).events[0]!.type).toBe("command.rejected");
+    });
+
+    it("a company that cannot pay for the next leg calls the party home", () => {
+      const w = gameEngine.createWorld(SEED, CAMPAIGN_START);
+      run(w, "fieldwork.expedition", { surveyIds: SURVEYS.slice(0, 3).map((s) => s.id) });
+      (w.systems.operations as unknown as { ledger: { balances: Record<string, number> } }).ledger.balances.cash = 0;
+      for (let k = 0; k < 4 && knowledgeOf(w).task; k++) untilReport(w);
+      expect(knowledgeOf(w).task).toBeNull();
+      expect(knowledgeOf(w).evidence.filter((e) => e.kind === "walked").length).toBe(1);
+    });
+  });
 });
